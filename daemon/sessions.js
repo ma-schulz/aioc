@@ -7,6 +7,7 @@ const { execFile } = require('child_process');
 const pty = require('node-pty');
 const { Terminal } = require('@xterm/headless');
 const { SerializeAddon } = require('@xterm/addon-serialize');
+const { Unicode11Addon } = require('@xterm/addon-unicode11');
 const state = require('./state');
 const agents = require('./agents');
 const claudeMeta = require('./claude-meta');
@@ -353,6 +354,7 @@ class Session {
   ensureTerm() {
     if (this.term) return;
     this.term = new Terminal({ cols: this.cols, rows: this.rows, scrollback: 8000, allowProposedApi: true });
+    try { this.term.loadAddon(new Unicode11Addon()); this.term.unicode.activeVersion = '11'; } catch {}
     this.serializer = new SerializeAddon();
     this.term.loadAddon(this.serializer);
   }
@@ -369,6 +371,8 @@ class Session {
       }
     }
     const spec = agents.buildSpawn(this.entry, this.mgr.port, { resume });
+    this.stderrFile = spec.stderrFile || null;
+    if (this.stderrFile) { try { fs.unlinkSync(this.stderrFile); } catch {} }
     try {
       this.proc = pty.spawn(spec.file, spec.args, {
         name: 'xterm-256color', cols: this.cols, rows: this.rows,
@@ -594,8 +598,25 @@ class Session {
     }
     this.entry.exitedAt = Date.now();
     this.setStatus('exited', `Prozess beendet (Exit ${e.exitCode})`, 'system');
+    let errMsg = '';
+    if (this.stderrFile && e.exitCode !== 0 && !this.disposed) {
+      try {
+        const raw = fs.readFileSync(this.stderrFile, 'utf8')
+          .split(/\r?\n/)
+          .filter(l => l.trim() && !/Read loop \(req \d+\): err=context canceled/.test(l))
+          .join('\n')
+          .trim();
+        if (raw) {
+          const shown = raw.length > 4000 ? raw.slice(0, 1000) + '\n…\n' + raw.slice(-2500) : raw;
+          errMsg = `\r\n\x1b[31m${shown.replace(/\n/g, '\r\n')}\x1b[0m\r\n`;
+          this.mgr.emitData(this.entry.id, errMsg);
+        }
+      } catch {}
+    }
     this.mgr.emitData(this.entry.id, `\r\n\x1b[90mProzess beendet (Exit ${e.exitCode}) · Scrollback bleibt erhalten\x1b[0m\r\n`);
-    this.saveNow();
+    if (this.disposed) { this.disposeFiles(); return; }
+    if (errMsg && this.term) this.term.write(errMsg, () => { if (!this.disposed) this.saveNow(); });
+    else this.saveNow();
   }
 
   // ---- status engine: hook events are authoritative -------------------------------------
@@ -930,6 +951,7 @@ class Session {
     if (!data) return '';
     const tmp = new Terminal({ cols: this.cols, rows: this.rows, scrollback: 8000, allowProposedApi: true });
     try {
+      try { tmp.loadAddon(new Unicode11Addon()); tmp.unicode.activeVersion = '11'; } catch {}
       await new Promise(r => tmp.write(data, r));
       return bufferText(tmp, lines);
     } finally {
@@ -1092,6 +1114,7 @@ class SessionManager {
     const s = this.sessions.get(id);
     if (!s) return;
     if (!owner || s.entry.owner !== owner) this.guardOwned(s, 'entfernen');
+    s.disposed = true;
     s.kill();
     s.disposeFiles();
     this.sessions.delete(id);

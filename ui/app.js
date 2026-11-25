@@ -535,6 +535,15 @@
     try { term.loadAddon(new WebglAddon.WebglAddon()); } catch {}
     term.onData(d => send({ t: 'input', id, d }));
     installTouchInput(wrap, term);
+    // xterm.js ruft bei jedem nativen paste-Ereignis paste(getData('text/plain')) auf - auch bei
+    // reinem Bild-Clipboard (text/plain === ''). Das leere Bracketed Paste (\x1b[200~\x1b[201~)
+    // wertet agy zusaetzlich zum \x16 aus checkClipboardImage als Bild-Einfuegen -> Bild doppelt.
+    wrap.addEventListener('paste', e => {
+      if (!e.clipboardData?.getData('text/plain')) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    }, true);
     term.attachCustomKeyEventHandler(ev => {
       if (ev.type !== 'keydown') return true;
       if (ev.key === 'Enter' && !ev.altKey && ev.shiftKey !== ev.ctrlKey) {
@@ -555,7 +564,7 @@
       // xterm die Taste unangetastet: der Browser loest das native paste-Ereignis auf der
       // xterm-Textarea aus, xterm fuegt den Text einmal als Bracketed Paste ein. Parallel prueft
       // Aioc die Zwischenablage auf ein Bild und reicht es an den Agenten weiter.
-      if ((ev.ctrlKey && !ev.shiftKey && ev.key === 'v') || (ev.shiftKey && ev.key === 'Insert')) {
+      if ((ev.ctrlKey && !ev.shiftKey && ev.key.toLowerCase() === 'v') || (ev.shiftKey && ev.key === 'Insert')) {
         checkClipboardImage(id);
         return false;
       }

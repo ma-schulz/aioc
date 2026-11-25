@@ -115,7 +115,13 @@ function buildSpawn(entry, port, { resume = false } = {}) {
       if (resume && !hasArg(extra, AGY_RESUME)) {
         args.push(...(entry.agentSessionId ? ['--conversation', entry.agentSessionId] : ['--continue']));
       }
-      return { file: 'cmd.exe', args: [...args, ...extra], env };
+      // agy (Bubbletea v2 inline) schreibt Go-Logzeilen wie "Read loop (req N): err=context canceled"
+      // nach stderr. Im ConPTY verschiebt jede Zeile den echten Cursor ohne Wissen des Renderers und
+      // zerstoert anschliessende Neuzeichnungen (z. B. Fragen-Seitenwechsel). Die TUI nutzt stdout/CONOUT$.
+      const hasStderrRedirect = extra.some(a => /^2>/.test(a));
+      const stderrFile = hasStderrRedirect ? null : state.stderrPath(entry.id);
+      const redir = stderrFile ? ['2>', stderrFile] : [];
+      return { file: 'cmd.exe', args: [...args, ...extra, ...redir], env, stderrFile };
     }
     case 'pi': {
       const args = ['/c', 'pi', '-e', PI_EXT];

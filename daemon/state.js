@@ -53,6 +53,7 @@ function saveSessionsNow(list) {
 // Der Checkpoint behaelt seinen Dateinamen, aeltere Profile laufen also ohne Umstellung weiter.
 function scrollbackPath(id) { return path.join(SCROLLBACK_DIR, id + '.txt'); }
 function journalPath(id) { return path.join(SCROLLBACK_DIR, id + '.log'); }
+function stderrPath(id) { return path.join(SCROLLBACK_DIR, id + '.err.log'); }
 
 const journals = new Map(); // id -> WriteStream (asynchron, blockiert den Hauptthread nicht)
 
@@ -101,7 +102,7 @@ function loadScrollback(id) {
 
 function deleteScrollback(id) {
   closeJournal(id);
-  for (const file of [scrollbackPath(id), journalPath(id)]) { try { fs.unlinkSync(file); } catch {} }
+  for (const file of [scrollbackPath(id), journalPath(id), stderrPath(id)]) { try { fs.unlinkSync(file); } catch {} }
 }
 
 // Scrollback-Dateien, zu denen keine Session mehr gehoert, blieben sonst fuer immer liegen (Sessions,
@@ -110,7 +111,7 @@ function pruneScrollback(keepIds) {
   let files = 0, bytes = 0, names = [];
   try { names = fs.readdirSync(SCROLLBACK_DIR); } catch { return { files, bytes }; }
   for (const name of names) {
-    const m = name.match(/^([0-9a-z]+)\.(?:txt|log)(?:\.tmp)?$/i);
+    const m = name.match(/^([0-9a-z]+)\.(?:txt|log|err\.log)(?:\.tmp)?$/i);
     if (!m || keepIds.has(m[1])) continue;
     const file = path.join(SCROLLBACK_DIR, name);
     try { const size = fs.statSync(file).size; fs.unlinkSync(file); files++; bytes += size; } catch {}
@@ -133,6 +134,6 @@ module.exports = {
   loadDaemonInfo, saveDaemonInfo,
   loadSessions, saveSessionsDebounced, saveSessionsNow,
   saveScrollback, loadScrollback, deleteScrollback, pruneScrollback,
-  appendScrollback, journalSize, closeAllJournals,
+  appendScrollback, journalSize, closeAllJournals, stderrPath,
   loadUiState, saveUiState, rememberRecent,
 };
