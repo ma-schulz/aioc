@@ -1,8 +1,8 @@
 // Plugins: optionale Erweiterungen, die außerhalb von Aioc liegen. <AIOC_HOME>/plugins.json listet
 // ihre Ordner; ohne diese Datei lädt Aioc nichts. Ein Plugin-Ordner enthält plugin.json
 // ({ id, name, icon, daemon, ui, css }) und die dort genannten Dateien:
-// - daemon: Node-Modul mit activate(ctx) -> { handle(msg)?, sessionsChanged()? }. Es läuft im Daemon
-//   mit dessen Rechten - deshalb nur Ordner eintragen, deren Code man kennt.
+// - daemon: Node-Modul mit activate(ctx) -> { handle(msg)?, sessionsChanged()?, http(req, res, subPath, url)?, dispose()? }.
+//   Es läuft im Daemon mit dessen Rechten - deshalb nur Ordner eintragen, deren Code man kennt.
 // - ui / css: werden der Oberfläche ausgeliefert; ui.js meldet sich über AiocPlugins.register an.
 // Ein Plugin bekommt einen schmalen Kontext statt des SessionManagers: eigener Datenordner, Zustand
 // an die Oberfläche schicken, Feed-Einträge, Sessions anlegen und nur die eigenen steuern.
@@ -116,6 +116,35 @@ class PluginHost {
     const p = m && this.plugins.get(m[1]);
     if (!p) return null;
     return m[2] === 'ui.js' ? (p.files.ui && [p.files.ui, 'text/javascript']) : (p.files.css && [p.files.css, 'text/css']);
+  }
+
+  // Optionale HTTP-Routen eines Plugins unter /plugins/<id>/* (z. B. eigene API oder eingebettete Web-UI)
+  handleHttp(req, res, url) {
+    const m = url.pathname.match(/^\/plugins\/([a-z][a-z0-9-]{1,30})(\/.*)?$/);
+    if (!m) return false;
+    const p = this.plugins.get(m[1]);
+    if (!p || typeof p.impl.http !== 'function') return false;
+    const subPath = (m[2] || '/') + (url.search || '');
+    try {
+      const out = p.impl.http(req, res, subPath, url);
+      if (out && typeof out.then === 'function') {
+        out.catch(err => {
+          console.error(`[aioc] Plugin ${p.id} HTTP:`, err?.message || err);
+          if (!res.headersSent) { res.writeHead(500, { 'content-type': 'text/plain; charset=utf-8' }); res.end('Plugin-Fehler'); }
+        });
+      }
+      return true;
+    } catch (err) {
+      console.error(`[aioc] Plugin ${p.id} HTTP:`, err?.message || err);
+      if (!res.headersSent) { res.writeHead(500, { 'content-type': 'text/plain; charset=utf-8' }); res.end('Plugin-Fehler'); }
+      return true;
+    }
+  }
+
+  dispose() {
+    for (const p of this.plugins.values()) {
+      try { p.impl.dispose?.(); } catch (err) { console.error(`[aioc] Plugin ${p.id} dispose:`, err.message); }
+    }
   }
 
   toClient() {

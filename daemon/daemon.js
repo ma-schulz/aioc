@@ -191,6 +191,31 @@ function isLoopback(req) {
   return a === '127.0.0.1' || a === '::1' || a === '::ffff:127.0.0.1';
 }
 
+function readCookie(req, name) {
+  const raw = req.headers.cookie || '';
+  for (const part of raw.split(';')) {
+    const eq = part.indexOf('=');
+    if (eq < 0) continue;
+    if (part.slice(0, eq).trim() === name) {
+      try { return decodeURIComponent(part.slice(eq + 1).trim()); } catch { return ''; }
+    }
+  }
+  return '';
+}
+
+function hasPluginAuth(req, url) {
+  if (!req.socket.encrypted && isLoopback(req)) return true;
+  if (url.searchParams.get('token') === info.token) return true;
+  const auth = req.headers.authorization || '';
+  if (auth === 'Bearer ' + info.token) return true;
+  return readCookie(req, 'aioc_token') === info.token;
+}
+
+function setAuthCookie(req, res) {
+  const secure = req.socket.encrypted ? '; Secure' : '';
+  res.setHeader('set-cookie', `aioc_token=${encodeURIComponent(info.token)}; Path=/; HttpOnly; SameSite=Strict${secure}`);
+}
+
 function handleRequest(req, res) {
   const url = new URL(req.url, 'http://x');
   if (req.method === 'POST' && url.pathname === '/event') {
@@ -237,10 +262,16 @@ function handleRequest(req, res) {
   if (entry && req.method === 'GET') {
     fs.readFile(entry[0], (err, data) => {
       if (err) { res.writeHead(404); res.end('not found'); return; }
+      if (url.pathname === '/' && url.searchParams.get('token') === info.token) setAuthCookie(req, res);
       res.writeHead(200, { 'content-type': entry[1], 'cache-control': 'no-cache' });
       res.end(data);
     });
     return;
+  }
+  if (url.pathname.startsWith('/plugins/')) {
+    if (!hasPluginAuth(req, url)) { res.writeHead(403); res.end('forbidden'); return; }
+    if (url.searchParams.get('token') === info.token) setAuthCookie(req, res);
+    if (plugins.handleHttp(req, res, url)) return;
   }
   res.writeHead(404); res.end('not found');
 }
@@ -365,6 +396,7 @@ let shuttingDown = false;
 function shutdown() {
   if (shuttingDown) return;
   shuttingDown = true;
+  try { plugins?.dispose(); } catch {}
   try { mgr.saveAllNow(); } catch {}
   process.exit(0);
 }

@@ -1,55 +1,54 @@
-// Pixel-Büro Plugin — Full-Bleed High-DPI + 16-Bit Pixel-Art Office Visualizer
-// Dynamically sizes the virtual pixel-art grid (VW × VH) to match the stage aspect ratio
-// with strict 1:1 square pixels (zero stretching, zero letterbox bars) and renders
-// razor-sharp native High-DPI text badges with 2D collision avoidance.
+// Pixel-Büro Plugin — Querschnitt-Studio (16-Bit Side-View Cutaway Panorama + High-DPI Overlay)
+// Zeigt das gesamte Team als gemütliches Loft-Panorama mit durchgehender Bielefeld-Skyline
+// (inkl. Sparrenburg, Tageszeit & Live-Wetter), dynamischen Dev-Arbeitsinseln, großzügiger
+// Kaffee-Bar, Feierabend-Sofa und Büro-Alpaka „Flocke".
 
 (function () {
   const ID = 'buero';
 
-  // Dynamic virtual pixel-art dimensions (recomputed on resize to fill stage 100% with 1:1 square pixels)
-  let VW = 460;
-  let VH = 340;
+  let VW = 480;
+  let VH = 216;
   let layout = null;
 
-  // Color palettes for characters (base + shadow + highlight tones)
+  // Charakter-Paletten (Basis + Schatten + Highlight)
   const SKIN_TONES = [
-    { base: '#f7d2b4', shade: '#d9a986' },
-    { base: '#ecc09b', shade: '#c8966e' },
-    { base: '#dfa678', shade: '#b87d52' },
-    { base: '#c48656', shade: '#996238' },
-    { base: '#945f39', shade: '#6e4324' },
-    { base: '#694329', shade: '#492c19' },
+    { base: '#f7d2b4', shade: '#d4a17a' },
+    { base: '#ecc09b', shade: '#c48d65' },
+    { base: '#dfa678', shade: '#b5784d' },
+    { base: '#c48656', shade: '#965e35' },
+    { base: '#945f39', shade: '#6b4122' },
+    { base: '#694329', shade: '#472b17' },
   ];
 
   const HAIR_COLORS = [
-    { base: '#231b18', hi: '#3d302b' },
-    { base: '#4a3020', hi: '#6b4730' },
-    { base: '#7c4728', hi: '#a3613a' },
-    { base: '#d49e43', hi: '#ecc06b' },
-    { base: '#b5452e', hi: '#d96248' },
+    { base: '#1e1815', hi: '#3a2f29' },
+    { base: '#4a2e1e', hi: '#6e4730' },
+    { base: '#7c4728', hi: '#a6623a' },
+    { base: '#d9a448', hi: '#f0c670' },
+    { base: '#b5452e', hi: '#dc654c' },
     { base: '#7b8494', hi: '#a3adbd' },
     { base: '#38598a', hi: '#547cb8' },
     { base: '#6f428a', hi: '#935db3' },
   ];
 
   const SHIRT_COLORS = [
-    { base: '#3b82f6', shade: '#2563eb', accent: '#93c5fd' },
-    { base: '#10b981', shade: '#059669', accent: '#6ee7b7' },
-    { base: '#f59e0b', shade: '#d97706', accent: '#fcd34d' },
-    { base: '#ef4444', shade: '#dc2626', accent: '#fca5a5' },
-    { base: '#8b5cf6', shade: '#7c3aed', accent: '#c4b5fd' },
-    { base: '#ec4899', shade: '#db2777', accent: '#f9a8d4' },
-    { base: '#06b6d4', shade: '#0891b2', accent: '#67e8f9' },
-    { base: '#84cc16', shade: '#65a30d', accent: '#bef264' },
-    { base: '#f97316', shade: '#ea580c', accent: '#fdba74' },
-    { base: '#6366f1', shade: '#4f46e5', accent: '#a5b4fc' },
+    { base: '#3b82f6', shade: '#1d4ed8', accent: '#93c5fd' },
+    { base: '#10b981', shade: '#047857', accent: '#6ee7b7' },
+    { base: '#f59e0b', shade: '#b45309', accent: '#fcd34d' },
+    { base: '#ef4444', shade: '#b91c1c', accent: '#fca5a5' },
+    { base: '#8b5cf6', shade: '#6d28d9', accent: '#c4b5fd' },
+    { base: '#ec4899', shade: '#be185d', accent: '#f9a8d4' },
+    { base: '#06b6d4', shade: '#0e7490', accent: '#67e8f9' },
+    { base: '#84cc16', shade: '#4d7c0f', accent: '#bef264' },
+    { base: '#f97316', shade: '#c2410c', accent: '#fdba74' },
+    { base: '#6366f1', shade: '#4338ca', accent: '#a5b4fc' },
   ];
 
   const PANTS_COLORS = [
     { base: '#1e293b', shade: '#0f172a' },
     { base: '#334155', shade: '#1e293b' },
-    { base: '#3b2f2f', shade: '#261e1e' },
-    { base: '#1e3a5f', shade: '#152944' },
+    { base: '#3f2e28', shade: '#271b17' },
+    { base: '#1e3a5f', shade: '#132640' },
     { base: '#3f3f46', shade: '#27272a' },
   ];
 
@@ -69,13 +68,14 @@
   let lastTick = 0;
   let animClock = 0;
 
-  let viewTransform = { scale: 2, cssW: 920, cssH: 680, dpr: 1 };
+  let viewTransform = { scale: 2, cssW: 960, cssH: 432, dpr: 1 };
 
   const actors = new Map();
   let hoveredItem = null;
   let labelBoxes = [];
+  let lastWorkSignature = '';
 
-  // Office pet: Pink Alpaca ("Flocke") roaming the office
+  // Büro-Alpaka „Flocke" spaziert quer über den Holzboden
   const alpaca = {
     name: 'Flocke',
     x: 0,
@@ -83,7 +83,7 @@
     tx: 0,
     ty: 0,
     facing: 1,
-    mode: 'wander', // 'wander' | 'idle' | 'sleep' | 'graze' | 'happy'
+    mode: 'wander',
     timer: 0,
     heartsUntil: 0,
     initialized: false,
@@ -159,7 +159,7 @@
     if (c >= 51 && c <= 57) return { icon: '🌦️', text: 'Nieselregen', kind: 'rain' };
     if (c === 61 || c === 80) return { icon: '🌧️', text: 'Leichter Regen', kind: 'rain' };
     if (c === 63 || c === 81) return { icon: '🌧️', text: 'Regen', kind: 'rain' };
-    if (c >= 65 && c <= 67 || c === 82) return { icon: '🌧️', text: 'Starker Regen', kind: 'rain' };
+    if ((c >= 65 && c <= 67) || c === 82) return { icon: '🌧️', text: 'Starker Regen', kind: 'rain' };
     if ((c >= 71 && c <= 77) || c === 85 || c === 86) return { icon: '🌨️', text: 'Schneefall', kind: 'snow' };
     if (c >= 95) return { icon: '⛈️', text: 'Gewitter', kind: 'storm' };
     return { icon: isDay ? '🌤️' : '🌙', text: 'Wechselhaft', kind: 'partly' };
@@ -174,11 +174,10 @@
     const seconds = now.getSeconds();
     const nowMin = hours * 60 + minutes + seconds / 60;
 
-    // Jahreszeitlicher Fallback für Sonnenauf-/-untergang in Bielefeld (52.03° N), falls offline
-    const month = now.getMonth(); // 0..11
-    const summerFactor = Math.cos(((month - 5.5) / 12) * Math.PI * 2); // +1 im Juni, -1 im Dezember
-    const defaultSunrise = Math.round(410 - summerFactor * 100); // ~05:10 Sommer, ~08:30 Winter
-    const defaultSunset = Math.round(1140 + summerFactor * 165); // ~21:45 Sommer, ~16:15 Winter
+    const month = now.getMonth();
+    const summerFactor = Math.cos(((month - 5.5) / 12) * Math.PI * 2);
+    const defaultSunrise = Math.round(410 - summerFactor * 100);
+    const defaultSunset = Math.round(1140 + summerFactor * 165);
 
     const sunriseMin = parseIsoMinutes(w?.sunrise) ?? defaultSunrise;
     const sunsetMin = parseIsoMinutes(w?.sunset) ?? defaultSunset;
@@ -207,6 +206,9 @@
       ? w.cloudCover
       : (info.kind === 'overcast' || info.kind === 'rain' || info.kind === 'snow' || info.kind === 'storm' ? 95 : info.kind === 'cloudy' ? 65 : info.kind === 'partly' ? 30 : 5);
 
+    const tempVal = typeof w?.temp === 'number' ? w.temp : null;
+    const wintry = info.kind === 'snow' || (tempVal !== null && tempVal <= 2.0) || month === 11 || month === 0 || month === 1;
+
     const fmtMin = m => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(Math.floor(m % 60)).padStart(2, '0')}`;
     return {
       hours,
@@ -219,13 +221,14 @@
       sunriseStr: fmtMin(sunriseMin),
       sunsetStr: fmtMin(sunsetMin),
       hasWeather: !!w,
-      temp: typeof w?.temp === 'number' ? Math.round(w.temp) : null,
-      tempExact: typeof w?.temp === 'number' ? w.temp.toFixed(1) : null,
+      temp: tempVal !== null ? Math.round(tempVal) : null,
+      tempExact: tempVal !== null ? tempVal.toFixed(1) : null,
       windSpeed: typeof w?.windSpeed === 'number' ? Math.round(w.windSpeed) : null,
       cloudCover,
       kind: info.kind,
       icon: info.icon,
       text: info.text,
+      wintry,
     };
   }
 
@@ -249,6 +252,7 @@
       hairStyle: (h >>> 16) % 6,
       glasses: ((h >>> 20) % 5) === 0,
       headphones: ((h >>> 22) % 4) === 0,
+      beard: ((h >>> 24) % 5) === 0,
       phase: (h % 100) / 10,
     };
   }
@@ -275,192 +279,284 @@
     return 'idle';
   }
 
-  // Compute responsive room geometry for current (VW, VH)
-  function buildLayout(vw, vh) {
-    const wallH = 48;
-    const floorH = vh - wallH;
-    // Studio occupies ~67% on left, Break/Lounge column occupies ~33% on right (min 148px)
-    const rightW = Math.max(148, Math.min(184, Math.round(vw * 0.33)));
-    const splitX = vw - rightW;
+  function inferToolIcon(actor) {
+    if (actor.mode === 'waiting') return 'question';
+    const parts = [actor.detail || ''];
+    for (const sub of actor.subAgents || []) {
+      if (sub.status === 'running' && sub.detail) parts.push(sub.detail);
+    }
+    const text = parts.join(' ').toLowerCase();
+    if (/edit|write|patch|create|refactor|css|html|xaml/.test(text)) return 'edit';
+    if (/read|search|grep|glob|find|research|list|inspect|web/.test(text)) return 'search';
+    if (/bash|run|test|build|exec|cmd|pwsh|git|deploy|npm|dotnet/.test(text)) return 'bolt';
+    const fallback = ['edit', 'search', 'bolt'];
+    return fallback[hashStr(actor.id) % fallback.length];
+  }
 
-    // 12 Desks: 4 columns × 3 rows distributed evenly across the studio floor
-    const desks = [];
-    const padX = 38;
-    const usableW = Math.max(220, splitX - padX * 2);
-    const colStep = usableW / 3;
-    const cols = [
-      Math.round(padX),
-      Math.round(padX + colStep * 0.96),
-      Math.round(padX + colStep * 2.04),
-      Math.round(padX + usableW),
-    ];
-    const aisleX = Math.round((cols[1] + cols[2]) / 2) - 8;
+  // --- Querschnitt-Raumgeometrie (skaliert sauber über beliebige Breiten, inkl. 4:1 Ultrawide) ---
+  function buildLayout(vw, vh, workCount = 4) {
+    const skyTop = 3;
+    const skyH = Math.max(44, Math.round(vh * 0.26));
+    const beamY = skyTop + skyH;
+    const beamH = 7;
+    const roomTop = beamY + beamH;
+    const floorY = Math.round(vh * 0.73);
+    const floorH = vh - floorY;
+    const roomH = floorY - roomTop;
 
-    const topRowY = wallH + Math.max(42, Math.round(floorH * 0.16));
-    const botRowY = vh - Math.max(48, Math.round(floorH * 0.18));
-    const midRowY = Math.round((topRowY + botRowY) / 2);
-    const rows = [topRowY, midRowY, botRowY];
-
-    for (let r = 0; r < rows.length; r++) {
-      for (let c = 0; c < cols.length; c++) {
-        desks.push({
-          idx: r * 4 + c,
-          x: cols[c],
-          y: rows[r],
-          seatX: cols[c],
-          seatY: rows[r] + 12,
-        });
-      }
+    // Horizontale Raumaufteilung (100 % der Breite sinnvoll genutzt)
+    const wallThick = 6;
+    let loungeW = hideExited ? 0 : Math.max(76, Math.min(138, Math.round(vw * 0.165)));
+    let cafeW = hideExited
+      ? Math.max(135, Math.min(270, Math.round(vw * 0.36)))
+      : Math.max(120, Math.min(245, Math.round(vw * 0.295)));
+    let studioW = vw - cafeW - loungeW - (hideExited ? wallThick : wallThick * 2);
+    if (studioW < 170) {
+      const deficit = 170 - studioW;
+      cafeW = Math.max(96, cafeW - Math.round(deficit * 0.65));
+      if (!hideExited) loungeW = Math.max(66, loungeW - Math.round(deficit * 0.35));
+      studioW = vw - cafeW - loungeW - (hideExited ? wallThick : wallThick * 2);
     }
 
-    // 3 Right-hand zones (Kitchen, Board, Lounge) distributed across floorH
-    const z1Top = wallH;
-    const z1H = Math.max(82, Math.round(floorH * 0.30));
-    const z2Top = z1Top + z1H;
-    const z2H = Math.max(76, Math.round(floorH * 0.27));
-    const z3Top = z2Top + z2H;
-    const z3H = Math.max(90, vh - z3Top);
+    const studioX = 0;
+    const wall1X = studioW;
+    const cafeX = wall1X + wallThick;
+    const wall2X = hideExited ? vw : cafeX + cafeW;
+    const loungeX = hideExited ? vw : wall2X + wallThick;
 
-    const rxCenter = Math.round(splitX + rightW / 2);
-    const rxLeft = splitX + 10;
-    const rxRight = vw - 10;
+    // Panoramafenster-Unterteilung oben (4 bis 7 Scheiben je nach Breite)
+    const paneCount = Math.max(4, Math.min(7, Math.round(vw / 95)));
+    const skylightPanes = [];
+    const innerPad = 8;
+    const usableSkyW = vw - innerPad * 2;
+    const paneGap = 4;
+    const paneW = (usableSkyW - paneGap * (paneCount - 1)) / paneCount;
+    for (let i = 0; i < paneCount; i++) {
+      skylightPanes.push({
+        idx: i,
+        x: Math.round(innerPad + i * (paneW + paneGap)),
+        y: skyTop,
+        w: Math.round(paneW),
+        h: skyH,
+      });
+    }
 
-    // Zone 1: Coffee Spots (below counter & around bistro table)
-    const counterY = z1Top + 24;
-    const bistroY = Math.min(z2Top - 18, counterY + 42);
-    const coffeeSpots = [
-      { x: splitX + 26, y: bistroY - 2 },
-      { x: rxCenter - 22, y: bistroY + 2 },
-      { x: rxCenter + 22, y: bistroY + 2 },
-      { x: vw - 24, y: bistroY - 2 },
-      { x: splitX + 34, y: Math.min(z2Top - 10, bistroY + 16) },
-      { x: rxCenter, y: Math.min(z2Top - 10, bistroY + 18) },
-      { x: vw - 32, y: Math.min(z2Top - 10, bistroY + 16) },
-    ];
-
-    // Zone 2: Rückfragen-Board Spots
-    const boardY = z2Top + 20;
-    const standY1 = Math.min(z3Top - 18, boardY + 46);
-    const standY2 = Math.min(z3Top - 8, standY1 + 16);
-    const boardSpots = [
-      { x: splitX + 30, y: standY1 },
-      { x: rxCenter - 14, y: standY1 + 2 },
-      { x: rxCenter + 16, y: standY1 + 2 },
-      { x: vw - 28, y: standY1 },
-      { x: splitX + 44, y: standY2 },
-      { x: vw - 42, y: standY2 },
-    ];
-
-    // Zone 3: Feierabend-Lounge Spots (Sofa back row + Middle poufs + Front floor cushions)
-    const sofaY = z3Top + 38;
-    const remainLounge = Math.max(36, vh - sofaY - 12);
-    const row2Y = sofaY + Math.max(20, Math.round(remainLounge * 0.48));
-    const row3Y = sofaY + Math.max(34, Math.round(remainLounge * 0.92));
-
-    const sofaLeft = splitX + 28;
-    const sofaRight = vw - 28;
-    const sofaSpan = Math.max(60, sofaRight - sofaLeft);
-
-    const sofaSpots = [
-      // Row 1: 4 seats along the Chesterfield leather sofa
-      { x: Math.round(sofaLeft + sofaSpan * 0.08), y: sofaY, pose: 'sit' },
-      { x: Math.round(sofaLeft + sofaSpan * 0.36), y: sofaY, pose: 'sit' },
-      { x: Math.round(sofaLeft + sofaSpan * 0.64), y: sofaY, pose: 'sit' },
-      { x: Math.round(sofaLeft + sofaSpan * 0.92), y: sofaY, pose: 'sit' },
-      // Row 2: Left & right armchairs / poufs flanking the coffee table
-      { x: splitX + 24, y: row2Y, pose: 'sit' },
-      { x: vw - 24, y: row2Y, pose: 'sit' },
-      // Row 3: 3 well-spaced front lounge poufs
-      { x: Math.round(splitX + rightW * 0.25), y: row3Y, pose: 'sit' },
-      { x: Math.round(splitX + rightW * 0.52), y: row3Y, pose: 'sit' },
-      { x: Math.round(splitX + rightW * 0.78), y: row3Y, pose: 'sit' },
-    ];
-
-    // Wooden bookcase at the top of the studio center aisle (against back wall)
+    // Ausstattung im Dev-Studio (links Server-Rack, rechts Bücherregal, dazwischen dynamische 2er-Inseln)
+    const serverRack = {
+      x: studioX + 12,
+      y: floorY + 2,
+      w: 22,
+      h: Math.min(54, Math.max(38, roomH - 16)),
+    };
     const bookcase = {
-      x: aisleX + 8,
-      y: wallH + 10,
-      w: 32,
-      h: 24,
+      x: studioX + studioW - 26,
+      y: floorY + 2,
+      w: 22,
+      h: Math.min(50, Math.max(36, roomH - 18)),
     };
 
-    // Potted plants across the studio, walls & lounge
-    const plants = [
-      { x: 14, y: wallH + 20, kind: 'monstera' },
-      { x: splitX - 14, y: wallH + 20, kind: 'palm' },
-      { x: Math.round((cols[0] + cols[1]) / 2), y: wallH + 11, kind: 'fern' },
-      { x: Math.round((cols[2] + cols[3]) / 2), y: wallH + 11, kind: 'cactus' },
-      { x: 14, y: Math.round((topRowY + midRowY) / 2), kind: 'ficus' },
-      { x: splitX - 14, y: Math.round((topRowY + midRowY) / 2), kind: 'ivy' },
-      { x: 14, y: Math.round((midRowY + botRowY) / 2), kind: 'cactus' },
-      { x: 14, y: vh - 18, kind: 'snake' },
-      { x: splitX - 14, y: vh - 18, kind: 'monstera' },
-      { x: splitX + 12, y: vh - 10, kind: 'fern' },
+    // Dynamische Anzahl 2er-Arbeitsinseln (keine endlosen leeren Tische!)
+    const deskZoneLeft = serverRack.x + serverRack.w + 14;
+    const deskZoneRight = bookcase.x - 12;
+    const deskZoneW = Math.max(80, deskZoneRight - deskZoneLeft);
+    const islandW = deskZoneW < 150 ? 50 : 58;
+    const maxIslands = Math.max(1, Math.min(5, Math.floor(deskZoneW / (islandW + 10))));
+    const wantedIslands = Math.max(workCount > 0 ? Math.ceil(workCount / 2) : 1, studioW >= 250 ? 2 : 1);
+    const islandCount = Math.min(maxIslands, wantedIslands);
+
+    const islands = [];
+    const desks = [];
+    const deskSeatY = floorY + Math.min(10, Math.max(6, Math.round(floorH * 0.18)));
+
+    for (let i = 0; i < islandCount; i++) {
+      const cx = Math.round(deskZoneLeft + ((i + 0.5) / islandCount) * deskZoneW);
+      islands.push({
+        idx: i,
+        cx,
+        y: deskSeatY,
+        w: islandW,
+      });
+      const halfSeat = Math.round(islandW * 0.36);
+      // Linker Platz (schaut nach rechts) & Rechter Platz (schaut nach links)
+      desks.push({
+        idx: i * 2,
+        islandIdx: i,
+        side: -1,
+        facing: 1,
+        x: cx - Math.round(islandW * 0.25),
+        seatX: cx - halfSeat,
+        seatY: deskSeatY,
+      });
+      desks.push({
+        idx: i * 2 + 1,
+        islandIdx: i,
+        side: 1,
+        facing: -1,
+        x: cx + Math.round(islandW * 0.25),
+        seatX: cx + halfSeat,
+        seatY: deskSeatY,
+      });
+    }
+
+    // Wand-Deko im Dev-Studio (Code-Monitor & Scrum-Whiteboard zentriert über den Inseln)
+    const wallMidY = roomTop + Math.round(roomH * 0.42);
+    const wallMonitor = {
+      x: Math.round(deskZoneLeft + deskZoneW * 0.24) - 22,
+      y: Math.max(roomTop + 14, wallMidY - 14),
+      w: 44,
+      h: 24,
+    };
+    const whiteboard = {
+      x: Math.round(deskZoneLeft + deskZoneW * 0.72) - 23,
+      y: Math.max(roomTop + 14, wallMidY - 14),
+      w: 46,
+      h: 25,
+    };
+
+    // Kaffee-Bar: Theke hinten + 2..3 runde Bistrotische vorne
+    const counterY = floorY - 2;
+    const bistroCount = Math.max(2, Math.min(3, Math.floor((cafeW - 14) / 56)));
+    const bistroTables = [];
+    const coffeeSpots = [];
+    const bistroSeatY = floorY + Math.min(12, Math.max(7, Math.round(floorH * 0.26)));
+
+    for (let i = 0; i < bistroCount; i++) {
+      const tx = Math.round(cafeX + 12 + ((i + 0.5) / bistroCount) * (cafeW - 24));
+      bistroTables.push({ x: tx, y: bistroSeatY });
+      coffeeSpots.push({ x: tx - 13, y: bistroSeatY, facing: 1, pose: 'sit', layer: 1 });
+      coffeeSpots.push({ x: tx + 13, y: bistroSeatY, facing: -1, pose: 'sit', layer: 1 });
+    }
+    // Stehplätze an der Kaffee-Theke (hintere Ebene, falls mehr als 4-6 Leute Pause machen)
+    const standSlots = Math.max(3, Math.min(6, Math.floor((cafeW - 24) / 28)));
+    for (let i = 0; i < standSlots; i++) {
+      const sx = Math.round(cafeX + 16 + ((i + 0.5) / standSlots) * (cafeW - 32));
+      coffeeSpots.push({
+        x: sx,
+        y: floorY - 3,
+        facing: i % 2 === 0 ? 1 : -1,
+        pose: 'stand',
+        layer: 0,
+      });
+    }
+
+    // Feierabend-Lounge: Sofa + Sessel/Teppich
+    const sofaCx = loungeX + Math.round(loungeW * 0.54);
+    const sofaW = Math.min(loungeW - 24, 62);
+    const sofaY = floorY + 2;
+    const sofaSpots = hideExited ? [] : [
+      { x: sofaCx - Math.round(sofaW * 0.24), y: sofaY, pose: 'lounge', facing: 1 },
+      { x: sofaCx + Math.round(sofaW * 0.24), y: sofaY, pose: 'lounge', facing: -1 },
+      { x: sofaCx, y: sofaY + 1, pose: 'sit', facing: 1 },
+      { x: loungeX + 16, y: floorY + 9, pose: 'sit', facing: 1 },
+      { x: loungeX + loungeW - 16, y: floorY + 9, pose: 'sit', facing: -1 },
     ];
+
+    // Pflanzen (Boden + Hängepflanzen von der Decke)
+    const plants = [
+      { x: studioX + 42, y: floorY + 4, kind: 'monstera' },
+      { x: wall1X - 6, y: floorY + 12, kind: 'fern' },
+      { x: cafeX + 10, y: floorY + 11, kind: 'palm' },
+    ];
+    if (!hideExited) {
+      plants.push({ x: loungeX + loungeW - 10, y: floorY + 11, kind: 'monstera' });
+    }
+
+    const hangingPlants = [
+      { x: studioX + 26, y: roomTop },
+      { x: Math.round(deskZoneLeft + deskZoneW * 0.48), y: roomTop },
+      { x: Math.round(deskZoneLeft + deskZoneW * 0.88), y: roomTop },
+    ];
+
+    // Flocke-Wegpunkte quer durch den gesamten warmen Holzboden
+    const alpacaY = floorY + Math.min(18, Math.max(11, Math.round(floorH * 0.42)));
 
     return {
       vw,
       vh,
-      wallH,
-      splitX,
-      rightW,
-      aisleX,
-      topRowY,
-      midRowY,
-      botRowY,
-      rxCenter,
-      rxLeft,
-      rxRight,
-      z1Top,
-      z2Top,
-      z3Top,
-      counterY,
-      bistroY,
-      boardY,
-      sofaY,
-      row2Y,
-      row3Y,
-      desks,
-      coffeeSpots,
-      boardSpots,
-      sofaSpots,
+      skyTop,
+      skyH,
+      beamY,
+      beamH,
+      roomTop,
+      roomH,
+      floorY,
+      floorH,
+      wallThick,
+      studioX,
+      studioW,
+      wall1X,
+      cafeX,
+      cafeW,
+      wall2X,
+      loungeX,
+      loungeW,
+      skylightPanes,
+      serverRack,
       bookcase,
+      wallMonitor,
+      whiteboard,
+      islands,
+      desks,
+      counterY,
+      bistroTables,
+      coffeeSpots,
+      sofa: { cx: sofaCx, y: sofaY, w: sofaW },
+      sofaSpots,
       plants,
+      hangingPlants,
+      alpacaY,
     };
   }
 
   function syncActors(snapPositions = false) {
     if (!api?.sessions) return;
-    if (!layout) layout = buildLayout(VW, VH);
 
     const list = api.sessions() || [];
-    const seen = new Set();
-
     const activeIds = [];
     const waitingIds = [];
     const idleIds = [];
     const exitedIds = [];
 
     const now = Date.now();
+    const classified = [];
     for (const s of list) {
       const rawSubs = getRawSubagents(s.id);
       const mode = classifyStatus(s, rawSubs);
       if (hideExited && mode === 'exited') continue;
-      seen.add(s.id);
+      classified.push({ s, rawSubs, mode });
+      if (mode === 'active') activeIds.push(s.id);
+      else if (mode === 'waiting') waitingIds.push(s.id);
+      else if (mode === 'idle') idleIds.push(s.id);
+      else exitedIds.push(s.id);
+    }
 
+    // Raumlayout ggf. an geänderte Anzahl arbeitender Sessions anpassen (dynamische Inseln!)
+    const workCount = activeIds.length + waitingIds.length;
+    const sig = `${VW}x${VH}:${hideExited ? 1 : 0}:${Math.ceil(Math.max(1, workCount) / 2)}`;
+    if (!layout || sig !== lastWorkSignature) {
+      lastWorkSignature = sig;
+      layout = buildLayout(VW, VH, workCount);
+    }
+
+    const seen = new Set();
+    for (const { s, rawSubs, mode } of classified) {
+      seen.add(s.id);
       let a = actors.get(s.id);
       if (!a) {
-        const startSpot = layout.coffeeSpots[hashStr(s.id) % layout.coffeeSpots.length];
+        const startSpot = layout.coffeeSpots[hashStr(s.id) % layout.coffeeSpots.length] || { x: layout.cafeX + 30, y: layout.floorY + 6, facing: 1 };
         a = {
           id: s.id,
           name: s.name || s.id.slice(0, 8),
           tool: s.agent || s.tool || 'claude',
-          workdir: s.workdir || '',
+          detail: s.detail || '',
+          workdir: s.workCwd || s.cwd || '',
           appearance: appearanceFor(s.id),
           x: startSpot.x,
           y: startSpot.y,
           tx: startSpot.x,
           ty: startSpot.y,
+          facing: startSpot.facing || 1,
+          pose: 'stand',
           mode: 'idle',
           deskIdx: -1,
           subAgents: [],
@@ -472,7 +568,8 @@
 
       a.name = s.name || s.id.slice(0, 8);
       a.tool = s.agent || s.tool || 'claude';
-      a.workdir = s.workdir || '';
+      a.detail = s.detail || '';
+      a.workdir = s.workCwd || s.cwd || '';
       a.rawStatus = s.status;
       a.mode = mode;
       a.subTotalSeen = Math.max(a.subTotalSeen || 0, rawSubs.length);
@@ -489,20 +586,15 @@
         idx: i,
         ageMs: sub.mtimeMs ? Math.max(0, now - sub.mtimeMs) : (sub.ageMs || 0),
       }));
-
-      if (mode === 'active') activeIds.push(s.id);
-      else if (mode === 'waiting') waitingIds.push(s.id);
-      else if (mode === 'idle') idleIds.push(s.id);
-      else exitedIds.push(s.id);
     }
 
     for (const id of Array.from(actors.keys())) {
       if (!seen.has(id)) actors.delete(id);
     }
 
-    // Stable desk assignment for active & waiting agents
-    const usedDesks = new Set();
+    // Stabile Zuweisung der Arbeitsplätze (sowohl aktive als auch wartende sitzen an den Dev-Inseln!)
     const deskSeekers = [...activeIds, ...waitingIds];
+    const usedDesks = new Set();
 
     for (const id of deskSeekers) {
       const a = actors.get(id);
@@ -515,7 +607,7 @@
 
     for (const id of deskSeekers) {
       const a = actors.get(id);
-      if (a.deskIdx === -1) {
+      if (a.deskIdx === -1 && layout.desks.length) {
         const pref = hashStr(id) % layout.desks.length;
         for (let k = 0; k < layout.desks.length; k++) {
           const idx = (pref + k) % layout.desks.length;
@@ -528,44 +620,48 @@
       }
     }
 
-    activeIds.forEach((id, idx) => {
+    deskSeekers.forEach((id, idx) => {
       const a = actors.get(id);
-      if (a.deskIdx >= 0) {
+      if (a.deskIdx >= 0 && layout.desks[a.deskIdx]) {
         const d = layout.desks[a.deskIdx];
         a.tx = d.seatX;
         a.ty = d.seatY;
+        a.facing = d.facing;
+        a.pose = 'desk';
       } else {
-        const sp = layout.coffeeSpots[idx % layout.coffeeSpots.length];
-        a.tx = sp.x;
-        a.ty = sp.y;
+        // Überlauf (sehr viele gleichzeitige aktive Sessions): zweiter Standplatz im Studio
+        const ox = layout.studioX + 46 + ((idx * 29) % Math.max(40, layout.studioW - 92));
+        a.tx = ox;
+        a.ty = layout.floorY + 14;
+        a.facing = idx % 2 === 0 ? 1 : -1;
+        a.pose = 'stand';
       }
     });
 
-    waitingIds.forEach((id, idx) => {
-      const a = actors.get(id);
-      const sp = layout.boardSpots[idx % layout.boardSpots.length];
-      const ring = Math.floor(idx / layout.boardSpots.length);
-      a.tx = sp.x + (ring ? ((idx % 2) * 2 - 1) * 8 : 0);
-      a.ty = sp.y + ring * 8;
-    });
-
+    // Pause-Agenten entspannt auf Bistrotische + Kaffeetheke verteilen
     idleIds.forEach((id, idx) => {
       const a = actors.get(id);
       a.deskIdx = -1;
       const sp = layout.coffeeSpots[idx % layout.coffeeSpots.length];
       const ring = Math.floor(idx / layout.coffeeSpots.length);
       a.tx = sp.x + (ring ? ((idx % 2) * 2 - 1) * 7 : 0);
-      a.ty = sp.y + ring * 8;
+      a.ty = sp.y + ring * 4;
+      a.facing = sp.facing || 1;
+      a.pose = sp.pose || 'stand';
     });
 
+    // Feierabend-Agenten aufs Lounge-Sofa
     exitedIds.forEach((id, idx) => {
       const a = actors.get(id);
       a.deskIdx = -1;
-      const sp = layout.sofaSpots[idx % layout.sofaSpots.length];
-      const ring = Math.floor(idx / layout.sofaSpots.length);
-      a.tx = sp.x + (ring ? ((idx % 2) * 2 - 1) * 6 : 0);
-      a.ty = sp.y + ring * 6;
-      a.sofaPose = sp.pose || 'sit';
+      if (layout.sofaSpots.length) {
+        const sp = layout.sofaSpots[idx % layout.sofaSpots.length];
+        const ring = Math.floor(idx / layout.sofaSpots.length);
+        a.tx = sp.x + (ring ? ((idx % 2) * 2 - 1) * 5 : 0);
+        a.ty = sp.y + ring * 4;
+        a.facing = sp.facing || 1;
+        a.pose = sp.pose || 'lounge';
+      }
     });
 
     for (const a of actors.values()) {
@@ -606,22 +702,22 @@
       `Sonnenaufgang: ${env.sunriseStr} · Sonnenuntergang: ${env.sunsetStr}`,
     ].join('\n');
     statsEl.innerHTML = `
-      <span class="buero-pill s-active" title="Arbeitet am Schreibtisch"><span class="dot"></span>${nActive} tippt</span>
-      ${subTotal > 0 ? `<span class="buero-pill s-sub" title="Sub-Agenten in den Cubicles der Haupt-Sessions"><span class="dot"></span>${subLabel}</span>` : ''}
-      <span class="buero-pill s-waiting" title="Wartet auf Rückfrage am Board"><span class="dot"></span>${nWaiting} wartet</span>
-      <span class="buero-pill s-idle" title="Kaffeepause"><span class="dot"></span>${nIdle} Pause</span>
-      ${!hideExited ? `<span class="buero-pill s-exited" title="Beendet (Feierabend-Sofa)"><span class="dot"></span>${nExited} Sofa</span>` : ''}
+      <span class="buero-pill s-active" title="Arbeitet aktiv im Dev-Studio"><span class="dot"></span>${nActive} tippt</span>
+      ${subTotal > 0 ? `<span class="buero-pill s-sub" title="Sub-Agenten an den Arbeitsinseln"><span class="dot"></span>${subLabel}</span>` : ''}
+      <span class="buero-pill s-waiting" title="Wartet auf deine Rückmeldung"><span class="dot"></span>${nWaiting} wartet</span>
+      <span class="buero-pill s-idle" title="Entspannt in der Kaffee-Bar"><span class="dot"></span>${nIdle} Pause</span>
+      ${!hideExited ? `<span class="buero-pill s-exited" title="Feierabend auf dem Lounge-Sofa"><span class="dot"></span>${nExited} Sofa</span>` : ''}
       <span class="buero-pill s-weather" title="${escapeHtml(weatherTitle)}">${escapeHtml(weatherText)}</span>
     `;
   }
 
-  // --- Low-level pixel drawing helpers on offCtx (VW×VH) ---
+  // --- Low-level Pixel-Helfer auf offCtx (VW × VH) ---
   function px(x, y, w, h, color) {
     offCtx.fillStyle = color;
     offCtx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
   }
 
-  function pxOutline(x, y, w, h, fill, outline = '#0c1017') {
+  function pxOutline(x, y, w, h, fill, outline = '#120e14') {
     const rx = Math.round(x);
     const ry = Math.round(y);
     const rw = Math.round(w);
@@ -633,8 +729,8 @@
     offCtx.fillRect(rx, ry, rw, rh);
   }
 
-  function drawEllipseShadow(cx, cy, rx, ry, alpha = 0.32) {
-    offCtx.fillStyle = `rgba(6, 8, 14, ${alpha})`;
+  function drawShadow(cx, cy, rx, ry, alpha = 0.28) {
+    offCtx.fillStyle = `rgba(10, 7, 12, ${alpha})`;
     const x0 = Math.round(cx - rx);
     const y0 = Math.round(cy - ry);
     const w = Math.round(rx * 2);
@@ -643,1230 +739,885 @@
       offCtx.fillRect(x0, y0, w, Math.max(1, h));
       return;
     }
-    offCtx.fillRect(x0 + 2, y0, w - 4, h);
-    offCtx.fillRect(x0 + 1, y0 + 1, w - 2, h - 2);
-    offCtx.fillRect(x0, y0 + 2, w, Math.max(1, h - 4));
+    offCtx.fillRect(x0 + 2, y0, Math.max(1, w - 4), h);
+    offCtx.fillRect(x0 + 1, y0 + 1, Math.max(1, w - 2), Math.max(1, h - 2));
   }
 
-  // --- Room Architecture & Background ---
-  function drawBackground(t) {
-    const { vw, vh, wallH, splitX, aisleX, z2Top, z3Top } = layout;
-    const env = getEnvironmentState();
-    if (env.minutes !== lastClockMinute) {
-      lastClockMinute = env.minutes;
-      updateStatsBar(...lastStatsArgs);
+  function drawWarmGlow(cx, cy, r, alpha = 0.16, color = '255, 206, 120') {
+    const g = offCtx.createRadialGradient(cx, cy, 1, cx, cy, r);
+    g.addColorStop(0, `rgba(${color}, ${alpha})`);
+    g.addColorStop(0.6, `rgba(${color}, ${alpha * 0.35})`);
+    g.addColorStop(1, `rgba(${color}, 0)`);
+    offCtx.fillStyle = g;
+    offCtx.fillRect(Math.round(cx - r), Math.round(cy - r), Math.round(r * 2), Math.round(r * 2));
+  }
+
+  // --- 1. Panoramafenster oben: Bielefeld-Skyline + Sparrenburg + Live-Wetter ---
+  function drawPanoramaSkyline(t, env) {
+    const { vw, skyTop, skyH, beamY, beamH, skylightPanes } = layout;
+
+    // Außenrahmen ums Fenster
+    px(0, 0, vw, beamY + beamH, '#161b26');
+
+    const sx = 6;
+    const sw = vw - 12;
+    const sy = skyTop;
+    const sh = skyH;
+
+    // Himmel-Bänder nach Tageszeit & Wetter
+    let skyBands;
+    if (env.phase === 'night') {
+      skyBands = ['#0b1224', '#101b36', '#162547', '#1e3058'];
+    } else if (env.phase === 'dawn') {
+      skyBands = ['#312e59', '#6b4973', '#c87368', '#f2b880'];
+    } else if (env.phase === 'dusk') {
+      skyBands = ['#1e2952', '#4c3a6e', '#a85566', '#e89566'];
+    } else if (env.kind === 'overcast' || env.kind === 'rain' || env.kind === 'storm' || env.kind === 'fog') {
+      skyBands = ['#5b6f86', '#72879e', '#8ba0b5', '#a3b6c9'];
+    } else if (env.wintry) {
+      skyBands = ['#4f8fd4', '#72aee6', '#9ccaf2', '#c8e4fa'];
+    } else {
+      skyBands = ['#2e7bd6', '#569ee8', '#86c1f5', '#bce0fc'];
     }
 
-    // 1. Main Studio Floor (left x: 0..splitX, y: wallH..vh) — Dark slate tiles
-    px(0, wallH, splitX, vh - wallH, '#1b2232');
-    for (let y = wallH; y < vh; y += 16) {
-      for (let x = 0; x < splitX; x += 16) {
-        const alt = ((Math.floor(x / 16) + Math.floor(y / 16)) % 2) === 0;
-        px(x, y, 16, 16, alt ? '#1d2536' : '#192030');
-        px(x, y, 16, 1, '#151b28');
-        px(x, y, 1, 16, '#151b28');
-        px(x + 1, y + 1, 14, 1, alt ? '#232c40' : '#1f2738');
+    const bandH = Math.ceil(sh / skyBands.length);
+    for (let i = 0; i < skyBands.length; i++) {
+      px(sx, sy + i * bandH, sw, Math.min(bandH, sy + sh - (sy + i * bandH)), skyBands[i]);
+    }
+
+    // Sterne bei Nacht / Dämmerung
+    if (env.phase === 'night' || env.phase === 'dusk') {
+      for (let i = 0; i < 36; i++) {
+        const stx = sx + 6 + ((i * 53 + 17) % Math.max(20, sw - 12));
+        const sty = sy + 3 + ((i * 29 + 7) % Math.max(10, Math.round(sh * 0.55)));
+        const tw = ((Math.floor(t * 2 + i) % 5) === 0) ? '#fef08a' : '#e2e8f0';
+        px(stx, sty, 1, 1, tw);
       }
     }
 
-    // Center aisle runner rug between desk columns 2 & 3
-    px(aisleX, wallH + 6, 16, vh - wallH - 12, '#232d42');
-    px(aisleX + 1, wallH + 6, 1, vh - wallH - 12, '#33415c');
-    px(aisleX + 14, wallH + 6, 1, vh - wallH - 12, '#33415c');
+    // Sonne oder Mond
+    const bodyX = Math.round(sx + 24 + env.dayProgress * Math.max(40, sw - 48));
+    const arc = Math.sin(env.dayProgress * Math.PI);
+    const bodyY = Math.round(sy + sh * 0.48 - arc * (sh * 0.30));
+    if (env.isDay && env.kind !== 'overcast' && env.kind !== 'storm') {
+      drawWarmGlow(bodyX + 3, bodyY + 3, 18, 0.28, '255, 240, 175');
+      px(bodyX, bodyY, 6, 6, '#fef08a');
+      px(bodyX + 1, bodyY + 1, 4, 4, '#fffbeb');
+    } else if (!env.isDay) {
+      px(bodyX, bodyY, 6, 6, '#e2e8f0');
+      px(bodyX + 2, bodyY, 4, 4, skyBands[0]); // Mondsichel
+    }
 
-    // 2. Break & Lounge Floor (right x: splitX..vw, y: wallH..vh) — Warm wood planks
-    px(splitX, wallH, vw - splitX, vh - wallH, '#28201b');
-    for (let y = wallH; y < vh; y += 8) {
-      const rowIdx = Math.floor((y - wallH) / 8);
-      const baseWood = rowIdx % 2 === 0 ? '#2b221c' : '#261e18';
-      px(splitX, y, vw - splitX, 7, baseWood);
-      px(splitX, y + 7, vw - splitX, 1, '#1e1712');
-      const offset = (rowIdx * 23) % 36;
-      for (let x = splitX + offset; x < vw; x += 36) {
-        px(x, y, 1, 7, '#1e1712');
-        px(x + 1, y, 1, 7, '#332922');
+    // Treibende Pixel-Wolken (Anzahl nach Bewölkung)
+    const cloudCount = Math.max(2, Math.min(9, Math.round((env.cloudCover / 100) * 8) + 1));
+    const cloudCol = env.phase === 'night' ? '#263859' : (env.kind === 'rain' || env.kind === 'storm' ? '#64748b' : '#f1f5f9');
+    const cloudShade = env.phase === 'night' ? '#1c2b47' : (env.kind === 'rain' || env.kind === 'storm' ? '#475569' : '#cbd5e1');
+    for (let i = 0; i < cloudCount; i++) {
+      const cw = 18 + (i % 3) * 10;
+      const speed = 2.2 + (i % 3) * 1.1;
+      const cx = sx + (((i * 79 + t * speed) % (sw + 50)) - 25);
+      const cy = sy + 5 + (i % 3) * Math.max(5, Math.round(sh * 0.16));
+      px(cx + 3, cy, cw - 6, 3, cloudCol);
+      px(cx, cy + 2, cw, 4, cloudCol);
+      px(cx + 2, cy + 5, cw - 4, 2, cloudShade);
+    }
+
+    // Ferne Teutoburger-Wald-Hügelkette
+    const horizonY = sy + sh;
+    const hillFar = env.phase === 'night' ? '#18243d' : (env.wintry ? '#7b93ad' : '#5e7e99');
+    const hillNear = env.phase === 'night' ? '#1e2c4a' : (env.wintry ? '#93acc4' : '#4a6b82');
+    const snowCap = env.phase === 'night' ? '#94a3b8' : '#eef6ff';
+
+    // Sparrenburg immer perfekt mittig in der ersten/zweiten Fensterscheibe einrahmen (nie hinter einem Pfosten!)
+    const burgPane = skylightPanes[skylightPanes.length >= 5 ? 1 : 0] || { x: sx, w: sw * 0.25 };
+    const burgX = Math.round(burgPane.x + burgPane.w * 0.5);
+    const burgNorm = (burgX - sx) / Math.max(1, sw);
+
+    for (let x = sx; x < sx + sw; x += 2) {
+      const norm = (x - sx) / Math.max(1, sw);
+      const sparrenDist = Math.abs(norm - burgNorm);
+      const sparrenBump = sparrenDist < 0.13 ? Math.cos((sparrenDist / 0.13) * (Math.PI / 2)) * (sh * 0.36) : 0;
+      const wave = Math.sin(norm * Math.PI * 5 + 0.6) * 4 + Math.cos(norm * Math.PI * 9) * 2;
+      const hFar = Math.max(8, Math.round(sh * 0.24 + sparrenBump + wave));
+      px(x, horizonY - hFar, 2, hFar, hillFar);
+      if (env.wintry && hFar > 12) {
+        px(x, horizonY - hFar, 2, 2, snowCap);
       }
     }
 
-    // Wall drop shadow on floor
-    px(0, wallH, vw, 4, 'rgba(8, 10, 16, 0.45)');
-    px(0, wallH + 4, vw, 3, 'rgba(8, 10, 16, 0.2)');
-
-    // Brass / wood room divider strip between studio & break zones
-    px(splitX - 1, wallH, 3, vh - wallH, '#121620');
-    px(splitX, wallH, 1, vh - wallH, '#64533d');
-
-    // Zone horizontal dividers in right column
-    px(splitX + 4, z2Top, vw - splitX - 8, 1, '#18120e');
-    px(splitX + 4, z2Top + 1, vw - splitX - 8, 1, '#3d3026');
-    px(splitX + 4, z3Top, vw - splitX - 8, 1, '#18120e');
-    px(splitX + 4, z3Top + 1, vw - splitX - 8, 1, '#3d3026');
-
-    // 3. Back Wall (y: 0..wallH)
-    px(0, 0, vw, 36, '#273045');
-    for (let x = 0; x < vw; x += 24) {
-      px(x, 4, 1, 32, '#232b3e');
-      px(x + 1, 4, 1, 32, '#2b354c');
+    // Sparrenburg auf dem Sparrenberg (ikonisches Bielefeld-Wahrzeichen!)
+    const burgBaseY = Math.round(horizonY - sh * 0.56);
+    const burgCol = env.phase === 'night' ? '#2c3d5e' : '#536880';
+    const burgHi = env.phase === 'night' ? '#3d5178' : '#7389a3';
+    // Ringmauer + Bastionen
+    px(burgX - 15, burgBaseY + 2, 30, 8, burgCol);
+    px(burgX - 17, burgBaseY + 5, 34, 6, burgCol);
+    if (env.wintry) px(burgX - 15, burgBaseY + 1, 30, 2, snowCap);
+    // Bergfried (Turm mit Zinnen)
+    px(burgX - 4, burgBaseY - 12, 8, 15, burgCol);
+    px(burgX - 3, burgBaseY - 11, 2, 13, burgHi);
+    px(burgX - 5, burgBaseY - 14, 10, 3, burgCol);
+    px(burgX - 5, burgBaseY - 15, 2, 1, burgCol);
+    px(burgX - 1, burgBaseY - 15, 2, 1, burgCol);
+    px(burgX + 3, burgBaseY - 15, 2, 1, burgCol);
+    if (env.wintry) px(burgX - 4, burgBaseY - 14, 8, 1, snowCap);
+    // Kleines Fähnchen auf dem Turm
+    px(burgX, burgBaseY - 19, 1, 4, '#cbd5e1');
+    px(burgX + 1, burgBaseY - 19, 3, 2, '#ef4444');
+    if (env.phase === 'night' || env.phase === 'dusk') {
+      px(burgX - 1, burgBaseY - 7, 2, 2, '#fcd34d');
+      px(burgX - 9, burgBaseY + 5, 2, 2, '#fcd34d');
+      px(burgX + 7, burgBaseY + 5, 2, 2, '#fcd34d');
     }
-    px(0, 0, vw, 3, '#141924');
-    px(0, 3, vw, 1, '#38445e');
 
-    // Lower wooden wainscoting (y: 36..48)
-    px(0, 36, vw, 2, '#3d3128');
-    px(0, 38, vw, 7, '#26201d');
-    for (let x = 6; x < vw; x += 16) {
-      px(x, 39, 12, 5, '#2d2622');
-      px(x, 39, 12, 1, '#382f2a');
-    }
-    px(0, 45, vw, 2, '#171311');
-    px(0, 47, vw, 1, '#0e1118');
+    // Bielefeld-Altstadt-Silhouette (Kirchtürme ebenfalls sauber in ihren Fensterscheiben)
+    const cityCol = env.phase === 'night' ? '#172033' : '#51657a';
+    const roofCol = env.phase === 'night' ? '#222f47' : (env.wintry ? '#dce9f7' : '#7b4b3a');
+    const c1Pane = skylightPanes[Math.min(skylightPanes.length - 1, Math.floor(skylightPanes.length * 0.5))] || { x: sx + sw * 0.4, w: 60 };
+    const church1X = Math.round(c1Pane.x + c1Pane.w * 0.55);
+    px(church1X - 4, horizonY - 22, 8, 22, cityCol);
+    px(church1X - 3, horizonY - 29, 2, 7, cityCol);
+    px(church1X + 1, horizonY - 29, 2, 7, cityCol);
+    px(church1X - 2, horizonY - 32, 1, 3, cityCol);
+    px(church1X + 1, horizonY - 32, 1, 3, cityCol);
 
-    // 4. Three Panoramic Skyline Windows (Bielefeld live time & weather) spaced across studio back wall
-    const winW = 70;
-    const winGap = Math.max(12, Math.floor((splitX - 30 - winW * 3) / 4));
-    const winXs = [10 + winGap, 10 + winGap * 2 + winW, 10 + winGap * 3 + winW * 2];
-    layout.windows = winXs.map((wx, idx) => ({ x: wx, y: 6, w: winW, h: 28, idx }));
-    layout.clock = { cx: splitX - 14, cy: 19, r: 6 };
+    const c2Pane = skylightPanes[Math.min(skylightPanes.length - 1, skylightPanes.length - 2)] || { x: sx + sw * 0.72, w: 60 };
+    const church2X = Math.round(c2Pane.x + c2Pane.w * 0.48);
+    px(church2X - 4, horizonY - 20, 8, 20, cityCol);
+    px(church2X - 2, horizonY - 28, 4, 8, cityCol);
+    px(church2X - 1, horizonY - 33, 2, 5, cityCol);
 
-    // Daylight floor glow beneath windows during daytime / twilight
-    if (env.isDay) {
-      const glowCol = env.phase === 'dawn' || env.phase === 'dusk'
-        ? 'rgba(251, 146, 60, 0.08)'
-        : (env.kind === 'clear' || env.kind === 'partly')
-          ? 'rgba(186, 230, 253, 0.09)'
-          : 'rgba(148, 163, 184, 0.05)';
-      for (const wx of winXs) {
-        px(wx - 2, wallH + 2, winW + 4, 10, glowCol);
-        px(wx + 2, wallH + 12, winW - 4, 6, glowCol);
+    // Giebelhäuser im Vordergrund der Skyline
+    const houseStep = 20;
+    for (let hx = sx + 4; hx < sx + sw - 12; hx += houseStep) {
+      const hSeed = hashStr('h' + hx);
+      const hw = 12 + (hSeed % 7);
+      const hh = 7 + (hSeed % 8);
+      px(hx, horizonY - hh, hw, hh, hillNear);
+      // Spitzdach / Schneehaube
+      for (let r = 0; r < 4; r++) {
+        px(hx - 1 + r, horizonY - hh - 1 - r, Math.max(2, hw + 2 - r * 2), 1, roofCol);
+      }
+      if (env.phase === 'night' || env.phase === 'dusk') {
+        if (hSeed % 3 !== 0) px(hx + 3, horizonY - hh + 2, 2, 2, '#fde68a');
+        if (hSeed % 2 === 0 && hw > 13) px(hx + hw - 5, horizonY - hh + 2, 2, 2, '#fcd34d');
       }
     }
 
-    drawWindow(winXs[0], 6, winW, 28, t, 0, env);
-    drawWindow(winXs[1], 6, winW, 28, t, 1, env);
-    drawWindow(winXs[2], 6, winW, 28, t, 2, env);
-
-    // Hanging wall planters between the panoramic windows
-    if (winGap >= 14) {
-      drawWallPlanter(Math.round(winXs[0] + winW + winGap / 2), 14, 0);
-      drawWallPlanter(Math.round(winXs[1] + winW + winGap / 2), 14, 1);
+    // Niederschlag (Schneeflocken oder Regen)
+    if (env.kind === 'snow') {
+      const count = Math.round(sw / 9);
+      for (let i = 0; i < count; i++) {
+        const fx = sx + ((i * 37 + Math.sin(t * 1.4 + i) * 6 + t * 4) % sw + sw) % sw;
+        const fy = sy + ((i * 19 + t * (10 + (i % 4) * 3)) % sh);
+        px(fx, fy, 1, 1, '#ffffff');
+      }
+    } else if (env.kind === 'rain' || env.kind === 'storm') {
+      const count = Math.round(sw / 7);
+      for (let i = 0; i < count; i++) {
+        const rx = sx + ((i * 29 + t * 28) % sw);
+        const ry = sy + ((i * 17 + t * 65) % sh);
+        px(rx, ry, 1, 3, 'rgba(186, 230, 253, 0.72)');
+      }
+      if (env.kind === 'storm' && (Math.floor(t * 3) % 19 === 0)) {
+        px(sx, sy, sw, sh, 'rgba(255, 255, 255, 0.22)');
+      }
+    } else if (env.kind === 'fog') {
+      px(sx, horizonY - 12, sw, 12, 'rgba(226, 232, 240, 0.25)');
     }
 
-    // 5. Wall Clock near divider & Framed Art on right wall
-    drawWallClock(splitX - 14, 19, env);
-    drawWallArt(vw - 28, 8);
+    // Schräge Loft-Rahmen-Ecken & Fensterstreben (wie im Mockup!)
+    for (let i = 0; i < skylightPanes.length; i++) {
+      const p = skylightPanes[i];
+      // Dezenter diagonaler Glas-Glanz
+      offCtx.fillStyle = 'rgba(255, 255, 255, 0.08)';
+      offCtx.fillRect(p.x + 5, p.y + 3, 4, p.h - 6);
+      offCtx.fillRect(p.x + 11, p.y + 3, 2, p.h - 6);
+      // Fenster-Rahmenpfosten dazwischen
+      if (i > 0) {
+        const prev = skylightPanes[i - 1];
+        const gx = prev.x + prev.w;
+        px(gx, skyTop - 1, p.x - gx, skyH + 2, '#1e2433');
+        px(gx + 1, skyTop, 1, skyH, '#334155');
+      }
+    }
+    // Oberer und unterer Fensterrahmen
+    px(0, 0, vw, skyTop, '#151924');
+    px(0, skyTop, 7, skyH, '#151924');
+    px(vw - 7, skyTop, 7, skyH, '#151924');
+
+    // Kräftiger dunkler Stahl-/Holzbalken unterhalb der Fensterfront
+    px(0, beamY, vw, beamH, '#1a1e29');
+    px(0, beamY, vw, 1, '#334155');
+    px(0, beamY + beamH - 1, vw, 1, '#0c0f16');
   }
 
-  function drawWallPlanter(cx, cy, variant) {
-    // Brass hanger hook & cord
-    px(cx, cy - 5, 1, 5, '#94a3b8');
-    px(cx - 2, cy - 1, 5, 1, '#94a3b8');
-    // Terracotta / ceramic hanging pot
-    pxOutline(cx - 4, cy, 9, 5, variant === 0 ? '#d97706' : '#0284c7', '#0f172a');
-    px(cx - 3, cy + 1, 4, 3, variant === 0 ? '#f59e0b' : '#38bdf8');
-    // Lush trailing vines
-    px(cx - 5, cy - 2, 11, 3, '#15803d');
-    px(cx - 3, cy - 3, 7, 2, '#22c55e');
-    px(cx - 4, cy + 3, 2, 6, '#16a34a');
-    px(cx - 4, cy + 7, 1, 3, '#4ade80');
-    px(cx + 3, cy + 3, 2, 7, '#15803d');
-    px(cx + 4, cy + 8, 1, 3, '#22c55e');
-    px(cx, cy + 4, 2, 4, '#22c55e');
+  // --- 2. Warmer Holzdielen-Boden & Raumwände ---
+  function drawStudioShell(env) {
+    const { vw, vh, roomTop, roomH, floorY, floorH, wallThick, studioX, studioW, wall1X, cafeX, cafeW, wall2X, loungeX, loungeW } = layout;
+
+    const nightDim = env.phase === 'night';
+
+    // Wandfarben (warm & einladend — abends gemütlich gedimmt, tagsüber freundlich warm)
+    const studioWall = nightDim ? '#4b3b34' : '#7b6150';
+    const studioWallHi = nightDim ? '#5a473e' : '#8c705d';
+    const cafeWall = nightDim ? '#47362e' : '#705544';
+    const loungeWall = nightDim ? '#352a2a' : '#58443d';
+
+    // Raum 1: Dev-Studio Wand
+    px(studioX, roomTop, studioW, roomH, studioWall);
+    px(studioX, roomTop, studioW, 6, studioWallHi);
+    // Holztäfelung / Sockelband unten an der Wand
+    px(studioX, floorY - 12, studioW, 12, nightDim ? '#372822' : '#574033');
+    px(studioX, floorY - 12, studioW, 1, nightDim ? '#4d3a31' : '#6f5343');
+
+    // Raum 2: Kaffee-Bar Wand
+    px(cafeX, roomTop, cafeW, roomH, cafeWall);
+    px(cafeX, floorY - 12, cafeW, 12, nightDim ? '#33241d' : '#4e382b');
+
+    // Raum 3: Feierabend-Lounge Wand
+    if (!hideExited && loungeW > 0) {
+      px(loungeX, roomTop, loungeW, roomH, loungeWall);
+      px(loungeX, floorY - 10, loungeW, 10, nightDim ? '#261d1d' : '#3e2f2a');
+    }
+
+    // Warmer Holzdielen-Boden über die volle Breite
+    const plankColors = nightDim
+      ? ['#5a3d2b', '#523626', '#614330', '#4b3122']
+      : ['#8c603e', '#805636', '#966844', '#764e30'];
+    const plankH = 5;
+    for (let y = floorY; y < vh; y += plankH) {
+      const row = Math.floor((y - floorY) / plankH);
+      const col = plankColors[row % plankColors.length];
+      px(0, y, vw, Math.min(plankH, vh - y), col);
+      px(0, y, vw, 1, 'rgba(30, 16, 8, 0.25)');
+      // Vertikale Dielen-Stöße versetzt
+      const step = 34;
+      const off = (row % 2) * 17;
+      for (let x = off; x < vw; x += step) {
+        px(x, y, 1, Math.min(plankH, vh - y), 'rgba(30, 16, 8, 0.22)');
+      }
+    }
+    // Weicher Schatten entlang der Wand-Boden-Kante
+    px(0, floorY, vw, 3, 'rgba(12, 8, 6, 0.28)');
+
+    // Trennwände zwischen den Räumen (dunkle Holzbalken + Durchgangs-Rahmen)
+    const drawDividerWall = wx => {
+      px(wx, roomTop, wallThick, roomH + 4, '#241c1b');
+      px(wx + 1, roomTop, 1, roomH + 4, '#3d302c');
+      px(wx + wallThick - 1, roomTop, 1, roomH + 4, '#140f0f');
+    };
+    drawDividerWall(wall1X);
+    if (!hideExited) drawDividerWall(wall2X);
+
+    // Außenränder links/rechts
+    px(0, roomTop, 3, vh - roomTop, '#181418');
+    px(vw - 3, roomTop, 3, vh - roomTop, '#181418');
   }
 
-  function drawPixelCloud(cx, cy, w, baseCol, shadeCol) {
-    const x0 = Math.round(cx);
-    const y0 = Math.round(cy);
-    px(x0 + 2, y0, Math.max(4, w - 4), 2, baseCol);
-    px(x0, y0 + 1, w, 2, baseCol);
-    px(x0 + 1, y0 + 3, w - 2, 1, shadeCol);
+  // --- 3. Raum 1 Ausstattung: Server-Rack, Code-Wandmonitor, Whiteboard, Bücherregal, Deckenlicht ---
+  function drawDevStudioDecor(t, hasWaiting) {
+    const { roomTop, floorY, studioX, studioW, serverRack, bookcase, wallMonitor, whiteboard, islands, hangingPlants } = layout;
+
+    // Decken-LED-Leisten über den Arbeitsinseln + warmer Lichtkegel
+    for (const isl of islands) {
+      px(isl.cx - 18, roomTop + 3, 36, 3, '#1e2430');
+      px(isl.cx - 16, roomTop + 5, 32, 1, '#fef3c7');
+      drawWarmGlow(isl.cx, roomTop + 26, 46, 0.14, '255, 224, 155');
+    }
+
+    // Hängepflanzen von der Decke
+    for (let i = 0; i < hangingPlants.length; i++) {
+      const hp = hangingPlants[i];
+      const sway = Math.round(Math.sin(t * 1.3 + i * 2) * 0.7);
+      px(hp.x, hp.y, 1, 7, '#5c4b40');
+      pxOutline(hp.x - 3, hp.y + 7, 7, 5, '#b4654a', '#261814');
+      px(hp.x - 5 + sway, hp.y + 5, 4, 3, '#22c55e');
+      px(hp.x + 2 + sway, hp.y + 5, 4, 3, '#16a34a');
+      px(hp.x - 3, hp.y + 4, 6, 3, '#4ade80');
+      px(hp.x - 5 + sway, hp.y + 9, 2, 5, '#15803d');
+      px(hp.x + 4 + sway, hp.y + 10, 2, 4, '#22c55e');
+    }
+
+    // Blinkendes Server-Rack links
+    const sr = serverRack;
+    const srTop = sr.y - sr.h;
+    drawShadow(sr.x + sr.w / 2, sr.y + 1, sr.w / 2 + 2, 2, 0.35);
+    pxOutline(sr.x, srTop, sr.w, sr.h, '#222938', '#0c1017');
+    px(sr.x + 2, srTop + 2, sr.w - 4, sr.h - 4, '#131824');
+    const slots = Math.floor((sr.h - 8) / 7);
+    for (let i = 0; i < slots; i++) {
+      const sy = srTop + 4 + i * 7;
+      px(sr.x + 3, sy, sr.w - 6, 5, '#1e2636');
+      px(sr.x + 5, sy + 2, sr.w - 13, 1, '#334155');
+      // Blinkende Status-LEDs
+      const blink1 = ((Math.floor(t * 5 + i * 2) % 4) !== 0);
+      const blink2 = ((Math.floor(t * 3 + i * 5) % 3) === 0);
+      px(sr.x + sr.w - 7, sy + 2, 2, 1, blink1 ? '#34d399' : '#065f46');
+      px(sr.x + sr.w - 4, sy + 2, 1, 1, blink2 ? '#38bdf8' : (hasWaiting && i === 0 ? '#fbbf24' : '#1e3a5f'));
+    }
+
+    // Großer Wand-Code-Monitor
+    if (studioW >= 220) {
+      const wm = wallMonitor;
+      pxOutline(wm.x, wm.y, wm.w, wm.h, '#1e2636', '#0e131d');
+      px(wm.x + 2, wm.y + 2, wm.w - 4, wm.h - 4, '#0d1522');
+      const codeColors = ['#34d399', '#60a5fa', '#c084fc', '#fbbf24', '#94a3b8'];
+      const scroll = Math.floor(t * 2);
+      for (let r = 0; r < 6; r++) {
+        const lineSeed = (r + scroll) % 10;
+        const lw1 = 8 + ((lineSeed * 7) % 12);
+        const lw2 = 6 + ((lineSeed * 5) % 10);
+        const ly = wm.y + 4 + r * 3;
+        px(wm.x + 4, ly, lw1, 1, codeColors[lineSeed % codeColors.length]);
+        px(wm.x + 22, ly, Math.min(lw2, wm.w - 26), 1, codeColors[(lineSeed + 2) % codeColors.length]);
+      }
+    }
+
+    // Scrum-Whiteboard an der Rückwand
+    if (studioW >= 260) {
+      const wb = whiteboard;
+      pxOutline(wb.x, wb.y, wb.w, wb.h, '#d6cfc2', '#3a2c22');
+      px(wb.x + 2, wb.y + 2, wb.w - 4, wb.h - 4, '#f1ece2');
+      // 3 Spalten + bunte Post-its
+      px(wb.x + 15, wb.y + 5, 1, wb.h - 9, '#cbd5e1');
+      px(wb.x + 30, wb.y + 5, 1, wb.h - 9, '#cbd5e1');
+      px(wb.x + 4, wb.y + 4, 8, 2, '#64748b');
+      px(wb.x + 18, wb.y + 4, 9, 2, '#64748b');
+      px(wb.x + 33, wb.y + 4, 8, 2, '#64748b');
+      // Post-its
+      px(wb.x + 5, wb.y + 8, 5, 4, '#fde047');
+      px(wb.x + 5, wb.y + 14, 5, 4, '#93c5fd');
+      px(wb.x + 19, wb.y + 8, 5, 4, '#86efac');
+      px(wb.x + 19, wb.y + 14, 5, 4, hasWaiting && Math.floor(t * 3) % 2 === 0 ? '#f59e0b' : '#fdba74');
+      px(wb.x + 34, wb.y + 8, 5, 4, '#c4b5fd');
+      px(wb.x + 34, wb.y + 14, 5, 4, '#86efac');
+      // Marker-Ablage
+      px(wb.x + 8, wb.y + wb.h - 1, 16, 2, '#5c4b40');
+    }
+
+    // Holz-Bücherregal rechts an der Trennwand
+    const bk = bookcase;
+    const bkTop = bk.y - bk.h;
+    drawShadow(bk.x + bk.w / 2, bk.y + 1, bk.w / 2 + 1, 2, 0.32);
+    pxOutline(bk.x, bkTop, bk.w, bk.h, '#6b4226', '#21130b');
+    px(bk.x + 2, bkTop + 2, bk.w - 4, bk.h - 4, '#3d2415');
+    const bookCols = ['#ef4444', '#3b82f6', '#22c55e', '#f59e0b', '#a855f7', '#06b6d4', '#ec4899', '#e2e8f0'];
+    const shelves = Math.max(3, Math.floor((bk.h - 6) / 10));
+    for (let s = 0; s < shelves; s++) {
+      const sy = bkTop + 3 + s * 10;
+      px(bk.x + 2, sy + 8, bk.w - 4, 2, '#7c4d2d');
+      let bx = bk.x + 3;
+      for (let b = 0; b < 5 && bx < bk.x + bk.w - 4; b++) {
+        const bw = 2 + ((s + b) % 2);
+        const bh = 6 + ((s * 3 + b) % 2);
+        px(bx, sy + 8 - bh, bw, bh, bookCols[(s * 5 + b) % bookCols.length]);
+        bx += bw + 1;
+      }
+    }
+    // Kleine Topfpflanze oben auf dem Bücherregal
+    pxOutline(bk.x + 6, bkTop - 5, 6, 4, '#c26d4a', '#261814');
+    px(bk.x + 5, bkTop - 9, 8, 4, '#22c55e');
+    px(bk.x + 7, bkTop - 11, 4, 3, '#4ade80');
   }
 
-  function drawWindow(x, y, w, h, t, seed, env) {
-    px(x - 2, y - 2, w + 4, h + 4, '#121722');
-    px(x - 1, y - 1, w + 2, h + 2, '#364156');
+  // --- 4. Raum 2 Ausstattung: Gemütliche Kaffee-Bar ---
+  function drawCoffeeBarDecor(t) {
+    const { roomTop, floorY, cafeX, cafeW, bistroTables } = layout;
 
-    const { phase, kind, cloudCover, dayProgress } = env;
-    const overcastLike = kind === 'overcast' || kind === 'rain' || kind === 'storm' || kind === 'fog';
+    // 3 warme Hängelampen + goldene Lichtkegel
+    const lampCount = Math.max(2, Math.min(3, Math.round(cafeW / 60)));
+    for (let i = 0; i < lampCount; i++) {
+      const lx = Math.round(cafeX + ((i + 0.5) / lampCount) * cafeW);
+      px(lx, roomTop, 1, 14, '#1e1b18');
+      pxOutline(lx - 3, roomTop + 14, 7, 4, '#d97706', '#29170a');
+      px(lx - 2, roomTop + 17, 5, 2, '#fef08a');
+      drawWarmGlow(lx, roomTop + 30, 38, 0.19, '255, 212, 130');
+    }
 
-    // Sky palette by time of day & Bielefeld weather
-    let skyTop = '#0d1326', skyMid = '#131c38', skyBot = '#1c2647';
-    if (phase === 'dawn') {
-      if (overcastLike) { skyTop = '#334155'; skyMid = '#64748b'; skyBot = '#fda4af'; }
-      else { skyTop = '#312e81'; skyMid = '#be185d'; skyBot = '#fb923c'; }
-    } else if (phase === 'dusk') {
-      if (overcastLike) { skyTop = '#1e293b'; skyMid = '#475569'; skyBot = '#d97706'; }
-      else { skyTop = '#1e1b4b'; skyMid = '#b91c1c'; skyBot = '#f59e0b'; }
-    } else if (phase === 'day') {
-      if (kind === 'rain' || kind === 'storm') {
-        skyTop = '#334155'; skyMid = '#475569'; skyBot = '#64748b';
-      } else if (kind === 'overcast' || kind === 'fog') {
-        skyTop = '#475569'; skyMid = '#64748b'; skyBot = '#94a3b8';
-      } else if (kind === 'snow') {
-        skyTop = '#64748b'; skyMid = '#94a3b8'; skyBot = '#cbd5e1';
-      } else if (kind === 'cloudy') {
-        skyTop = '#1d4ed8'; skyMid = '#3b82f6'; skyBot = '#bfdbfe';
+    // Gerahmte Café-Menütafeln an der Rückwand
+    const boardCount = Math.max(2, Math.min(3, Math.floor((cafeW - 22) / 36)));
+    for (let i = 0; i < boardCount; i++) {
+      const mx = Math.round(cafeX + 12 + ((i + 0.5) / boardCount) * (cafeW - 24)) - 11;
+      const my = roomTop + 21;
+      pxOutline(mx, my, 22, 17, '#27201d', '#5c4030');
+      px(mx + 3, my + 4, 10, 1, '#e2e8f0');
+      px(mx + 3, my + 7, 15, 1, '#94a3b8');
+      px(mx + 3, my + 10, 12, 1, '#94a3b8');
+      px(mx + 3, my + 13, 14, 1, '#fbbf24');
+    }
+
+    // Holz-Kaffeetheke hinten
+    const cLeft = cafeX + 10;
+    const cW = cafeW - 20;
+    const cTop = floorY - 19;
+    pxOutline(cLeft, cTop, cW, 18, '#6e472d', '#1f120b');
+    px(cLeft - 1, cTop - 2, cW + 2, 3, '#a47148'); // Thekenplatte
+    px(cLeft, cTop - 2, cW, 1, '#c69368');
+    // Holz-Paneele vorne an der Theke
+    for (let x = cLeft + 6; x < cLeft + cW - 4; x += 12) {
+      px(x, cTop + 3, 8, 12, '#583721');
+    }
+
+    // Glänzende Espressomaschine mittig auf der Theke + animierter Dampf!
+    const emX = Math.round(cafeX + cafeW * 0.52) - 11;
+    const emY = cTop - 16;
+    pxOutline(emX, emY, 22, 14, '#cbd5e1', '#1e293b');
+    px(emX + 2, emY + 2, 18, 4, '#94a3b8');
+    px(emX + 3, emY + 7, 16, 6, '#334155');
+    px(emX + 6, emY + 10, 3, 3, '#f8fafc'); // Tasse 1
+    px(emX + 13, emY + 10, 3, 3, '#f8fafc'); // Tasse 2
+    px(emX + 4, emY + 3, 2, 1, '#ef4444'); // Status-Lampe
+    px(emX + 8, emY + 3, 2, 1, '#22c55e');
+    // Aufsteigender Pixel-Dampf
+    const stOff = Math.floor(t * 4) % 4;
+    px(emX + 7, emY - 3 - stOff, 1, 2, 'rgba(248, 250, 252, 0.65)');
+    px(emX + 14, emY - 2 - ((stOff + 2) % 4), 1, 2, 'rgba(248, 250, 252, 0.55)');
+
+    // Kaffeemühle links & Tassenstapel rechts auf der Theke
+    pxOutline(cLeft + 5, cTop - 12, 8, 10, '#334155', '#0f172a');
+    px(cLeft + 6, cTop - 15, 6, 3, '#78350f');
+    if (cW > 95) {
+      pxOutline(cLeft + cW - 14, cTop - 9, 8, 7, '#f8fafc', '#334155');
+      px(cLeft + cW - 13, cTop - 6, 6, 1, '#cbd5e1');
+    }
+
+    // Runde Bistrotische im Vordergrund (Stühle/Figuren werden nach Y-Tiefe einsortiert)
+    for (const bt of bistroTables) {
+      drawShadow(bt.x, bt.y + 3, 10, 2, 0.3);
+      // Tischfuß
+      px(bt.x - 1, bt.y - 10, 3, 12, '#27201d');
+      px(bt.x - 5, bt.y + 1, 11, 2, '#1e1815');
+      // Runde Tischplatte
+      pxOutline(bt.x - 10, bt.y - 12, 21, 4, '#9c6b45', '#27170d');
+      px(bt.x - 8, bt.y - 12, 17, 1, '#be8c63');
+      // Zwei kleine Kaffeetassen auf dem Tisch
+      px(bt.x - 5, bt.y - 14, 3, 2, '#f8fafc');
+      px(bt.x + 3, bt.y - 14, 3, 2, '#fef08a');
+    }
+  }
+
+  // --- 5. Raum 3 Ausstattung: Gemütliche Feierabend-Lounge ---
+  function drawLoungeDecor(t, env) {
+    if (hideExited || layout.loungeW <= 0) return;
+    const { roomTop, floorY, loungeX, loungeW, sofa } = layout;
+
+    // Kleines Abendfenster hinten rechts
+    const winW = Math.min(28, loungeW - 26);
+    const winX = loungeX + loungeW - winW - 12;
+    const winY = roomTop + 18;
+    const winH = 26;
+    pxOutline(winX, winY, winW, winH, env.phase === 'night' ? '#13203b' : '#72aee6', '#2b1f1a');
+    px(winX + 2, winY + winH - 7, winW - 4, 5, env.wintry ? '#dce9f7' : '#334155');
+    px(winX + Math.round(winW / 2), winY, 2, winH, '#2b1f1a');
+    px(winX, winY + Math.round(winH / 2), winW, 2, '#2b1f1a');
+
+    // Warme Hängeleuchte (Kugel) über dem Sofa
+    px(sofa.cx, roomTop, 1, 14, '#1e1815');
+    pxOutline(sofa.cx - 4, roomTop + 14, 9, 8, '#fde68a', '#78350f');
+    px(sofa.cx - 2, roomTop + 16, 5, 4, '#fffbeb');
+    drawWarmGlow(sofa.cx, roomTop + 26, 42, 0.24, '255, 200, 110');
+
+    // Stehlampe links neben dem Sofa
+    const flX = loungeX + 12;
+    px(flX, floorY - 26, 2, 27, '#47362b');
+    px(flX - 3, floorY, 8, 2, '#2e221b');
+    pxOutline(flX - 4, floorY - 34, 10, 8, '#f59e0b', '#451a03');
+    px(flX - 2, floorY - 32, 6, 4, '#fef08a');
+    drawWarmGlow(flX + 1, floorY - 28, 26, 0.2, '255, 196, 105');
+
+    // Gemütlicher Teppich vor dem Sofa
+    const rugW = Math.min(loungeW - 16, sofa.w + 8);
+    const rugX = Math.round(sofa.cx - rugW / 2);
+    pxOutline(rugX, floorY + 7, rugW, 11, '#7c5347', '#3a241e');
+    px(rugX + 2, floorY + 9, rugW - 4, 7, '#a37b6c');
+    px(rugX + 4, floorY + 11, rugW - 8, 3, '#c7a495');
+
+    // Plüschiges Chesterfield-Ledersofa
+    const sx = Math.round(sofa.cx - sofa.w / 2);
+    const sy = sofa.y;
+    drawShadow(sofa.cx, sy + 4, sofa.w / 2 + 2, 3, 0.38);
+    // Rückenlehne
+    pxOutline(sx + 2, sy - 19, sofa.w - 4, 14, '#7c3f26', '#21100a');
+    px(sx + 4, sy - 17, sofa.w - 8, 4, '#9a5233');
+    // Knopf-Steppung
+    for (let kx = sx + 8; kx < sx + sofa.w - 8; kx += 9) {
+      px(kx, sy - 13, 2, 2, '#4d2414');
+    }
+    // Sitzpolster & Armlehnen
+    pxOutline(sx, sy - 12, 6, 14, '#6b341e', '#21100a');
+    pxOutline(sx + sofa.w - 6, sy - 12, 6, 14, '#6b341e', '#21100a');
+    pxOutline(sx + 5, sy - 7, sofa.w - 10, 9, '#8c482b', '#21100a');
+    px(sx + 7, sy - 6, sofa.w - 14, 2, '#ad5d3b');
+    // Holzfüße
+    px(sx + 2, sy + 2, 3, 2, '#1f120b');
+    px(sx + sofa.w - 5, sy + 2, 3, 2, '#1f120b');
+  }
+
+  // --- 6. Dynamische 2er-Arbeitsinsel im Dev-Studio ---
+  function drawDeskIsland(island, leftActor, rightActor, t) {
+    const cx = island.cx;
+    const y = island.y;
+    const w = island.w;
+    const x0 = Math.round(cx - w / 2);
+
+    drawShadow(cx, y + 4, w / 2 + 6, 3, 0.34);
+
+    // PC-Tower unterm Tisch
+    pxOutline(x0 + 4, y - 10, 8, 12, '#1e2533', '#0b0e14');
+    px(x0 + 6, y - 8, 2, 1, '#34d399');
+    pxOutline(x0 + w - 12, y - 10, 8, 12, '#1e2533', '#0b0e14');
+    px(x0 + w - 10, y - 8, 2, 1, '#38bdf8');
+
+    // Tischbeine
+    px(x0 + 1, y - 13, 3, 16, '#2e221b');
+    px(x0 + w - 4, y - 13, 3, 16, '#2e221b');
+    px(cx - 1, y - 13, 2, 15, '#241a15');
+
+    // Holz-Tischplatte (2er-Insel)
+    pxOutline(x0, y - 16, w, 4, '#9c6b45', '#24160d');
+    px(x0 + 1, y - 16, w - 2, 1, '#be8c63');
+
+    // Zwei Rücken-an-Rücken-Monitore in der Tischmitte
+    const drawMon = (mx, actor, dir) => {
+      const active = actor && (actor.mode === 'active' || actor.mode === 'waiting');
+      // Monitor-Fuß
+      px(mx + 2, y - 19, 3, 3, '#1e293b');
+      // Monitor-Gehäuse (schräges Seitenprofil)
+      pxOutline(mx, y - 31, 6, 13, '#1e293b', '#0a0e16');
+      const scrX = dir > 0 ? mx : mx + 3;
+      if (active) {
+        const scrCol = actor.mode === 'waiting' ? '#f59e0b' : '#22c55e';
+        px(scrX, y - 29, 3, 9, '#0f172a');
+        px(scrX, y - 28 + (Math.floor(t * 5) % 4), 2, 2, scrCol);
+        px(scrX, y - 24, 2, 2, '#38bdf8');
+        drawWarmGlow(mx + (dir > 0 ? -4 : 9), y - 25, 14, 0.14, actor.mode === 'waiting' ? '251, 191, 36' : '74, 222, 128');
       } else {
-        skyTop = '#0284c7'; skyMid = '#38bdf8'; skyBot = '#bae6fd';
+        px(scrX, y - 29, 3, 9, '#162032');
       }
-    }
+    };
+    drawMon(cx - 8, leftActor, 1);
+    drawMon(cx + 2, rightActor, -1);
 
-    // Brief lightning flash in storm
-    const flash = kind === 'storm' && Math.sin(t * 7.3) > 0.96 && Math.sin(t * 23.1) > 0.4;
-    px(x, y, w, h, flash ? '#e2e8f0' : skyTop);
-    px(x, y + 6, w, h - 6, flash ? '#f1f5f9' : skyMid);
-    px(x, y + 14, w, h - 14, flash ? '#ffffff' : skyBot);
+    // Zwei warme Schreibtischlampen in der Inselmitte (gemütlicher Gold-Schein wie im Mockup!)
+    px(cx - 1, y - 21, 2, 5, '#475569');
+    pxOutline(cx - 4, y - 25, 8, 4, '#fde68a', '#78350f');
+    px(cx - 2, y - 24, 4, 2, '#fffbeb');
+    drawWarmGlow(cx, y - 20, 22, 0.22, '255, 214, 120');
 
-    // Celestial bodies: Moon + stars at night, Sun moving across windows 0 -> 1 -> 2 during day
-    if (phase === 'night') {
-      if (seed === 0) {
-        px(x + w - 16, y + 4, 6, 6, '#fef08a');
-        px(x + w - 14, y + 3, 4, 1, '#fef08a');
-        px(x + w - 15, y + 10, 4, 1, '#fef08a');
-        px(x + w - 17, y + 4, 2, 4, skyTop);
-      }
-      if (cloudCover < 85) {
-        const starCoords = [[8, 4], [22, 7], [39, 3], [58, 6], [14, 11], [45, 9]];
-        starCoords.forEach(([sx, sy], i) => {
-          const twinkle = Math.sin(t * 2.2 + seed * 3 + i * 1.7) > 0.2;
-          px(x + ((sx + seed * 11) % (w - 4)) + 2, y + sy, 1, 1, twinkle ? '#e2e8f0' : '#475569');
-        });
-      }
-    } else if (!overcastLike && kind !== 'snow') {
-      // Sun position across the 3 windows (0 = morning East, 1 = midday South, 2 = afternoon West)
-      const sunWin = dayProgress < 0.34 ? 0 : dayProgress < 0.67 ? 1 : 2;
-      if (seed === sunWin) {
-        const localP = sunWin === 0
-          ? dayProgress / 0.34
-          : sunWin === 1
-            ? (dayProgress - 0.34) / 0.33
-            : (dayProgress - 0.67) / 0.33;
-        const sunX = x + 10 + Math.round(Math.max(0, Math.min(1, localP)) * (w - 26));
-        const arc = Math.sin(Math.max(0.05, Math.min(0.95, dayProgress)) * Math.PI);
-        const sunY = y + Math.round(10 - arc * 6);
-        const sunCore = (phase === 'dawn' || phase === 'dusk') ? '#fed7aa' : '#fef08a';
-        const sunHalo = (phase === 'dawn' || phase === 'dusk') ? '#fb923c' : '#fde047';
-        px(sunX - 1, sunY + 1, 8, 4, sunHalo);
-        px(sunX + 1, sunY - 1, 4, 8, sunHalo);
-        px(sunX, sunY, 6, 6, sunCore);
-      }
-    }
-
-    // Drifting clouds (before distant skyline or across upper sky)
-    const numClouds = cloudCover >= 75 ? 3 : cloudCover >= 35 ? 2 : cloudCover >= 12 ? 1 : 0;
-    const cloudBase = phase === 'night'
-      ? '#1e293b'
-      : (phase === 'dawn' || phase === 'dusk')
-        ? '#fed7aa'
-        : (kind === 'rain' || kind === 'storm')
-          ? '#64748b'
-          : kind === 'overcast'
-            ? '#cbd5e1'
-            : '#f8fafc';
-    const cloudShade = phase === 'night'
-      ? '#0f172a'
-      : (phase === 'dawn' || phase === 'dusk')
-        ? '#fb923c'
-        : (kind === 'rain' || kind === 'storm')
-          ? '#475569'
-          : '#94a3b8';
-    for (let ci = 0; ci < numClouds; ci++) {
-      const cw = 14 + ((ci + seed) % 3) * 4;
-      const drift = (t * (1.2 + ci * 0.35) + seed * 23 + ci * 27) % (w + cw + 8);
-      const cx = x + Math.floor(drift) - cw;
-      const cy = y + 2 + ci * 3 + ((seed + ci) % 2);
-      // Clip cloud horizontally inside window
-      const clipX = Math.max(x, cx);
-      const clipW = Math.min(x + w, cx + cw) - clipX;
-      if (clipW > 4) drawPixelCloud(clipX, cy, clipW, cloudBase, cloudShade);
-    }
-
-    // Teutoburger Wald ridge & Sparrenburg silhouette in center window (seed === 1)
-    const hillCol = phase === 'night' ? '#111c2d' : env.isDay ? '#1e3a2f' : '#172536';
-    px(x, y + 18, w, 10, hillCol);
-    if (seed === 1) {
-      // Sparrenburg hill + iconic round tower on left-center of middle window
-      px(x + 6, y + 14, 18, 6, hillCol);
-      px(x + 9, y + 12, 12, 3, hillCol);
-      const towerCol = phase === 'night' ? '#1e293b' : '#cbd5e1';
-      const roofCol = phase === 'night' ? '#7f1d1d' : '#b91c1c';
-      px(x + 11, y + 8, 6, 5, roofCol); // castle building roof
-      px(x + 11, y + 10, 6, 3, towerCol);
-      px(x + 16, y + 4, 3, 9, towerCol); // Sparrenburg tower
-      px(x + 16, y + 3, 3, 1, roofCol); // tower dome
-      px(x + 17, y + 1, 1, 2, '#94a3b8'); // spire
-    }
-
-    // Distant & foreground city buildings
-    const distBldg = phase === 'night' ? '#161e33' : (phase === 'dawn' || phase === 'dusk') ? '#262f45' : '#334155';
-    const foreBldg = phase === 'night' ? '#0b0f1c' : (phase === 'dawn' || phase === 'dusk') ? '#171f30' : '#1e293b';
-    px(x + 2, y + 14, 12, 14, distBldg);
-    if (seed !== 1) px(x + 16, y + 10, 14, 18, distBldg);
-    px(x + 33, y + 15, 11, 13, distBldg);
-    px(x + 46, y + 11, 15, 17, distBldg);
-
-    px(x + 6, y + 17, 13, 11, foreBldg);
-    px(x + 22, y + 12, 15, 16, foreBldg);
-    px(x + 28, y + 9, 2, 3, foreBldg);
-    px(x + 28, y + 8, 1, 1, Math.floor(t * 2) % 2 === 0 ? '#ef4444' : '#450a0a');
-    px(x + 40, y + 16, 12, 12, foreBldg);
-    px(x + 54, y + 14, 13, 14, foreBldg);
-
-    const winLights = [
-      [8, 19, '#facc15'], [12, 19, '#38bdf8'], [8, 22, '#facc15'],
-      [25, 14, '#facc15'], [29, 14, '#facc15'], [33, 14, '#fb923c'],
-      [25, 17, '#38bdf8'], [33, 17, '#facc15'], [25, 20, '#facc15'], [29, 20, '#facc15'],
-      [43, 18, '#38bdf8'], [47, 21, '#facc15'],
-      [57, 16, '#facc15'], [61, 16, '#facc15'], [57, 19, '#fb923c'], [61, 22, '#38bdf8'],
-    ];
-    winLights.forEach(([lx, ly, col], idx) => {
-      if (phase === 'day') {
-        // Tagsüber: dezente Tageslicht-Spiegelung in den Fenstern, bei Regen/Bedeckung einzelne Büros beleuchtet
-        const lit = overcastLike && ((idx + seed) % 5 === 0);
-        px(x + lx, y + ly, 2, 2, lit ? '#fde047' : '#475569');
-      } else {
-        const threshold = phase === 'night' ? -0.65 : 0.1;
-        const on = Math.sin(t * 0.4 + seed * 5 + idx * 2.3) > threshold;
-        if (on) px(x + lx, y + ly, 2, 2, col);
-      }
-    });
-
-    // Weather precipitation effects in front of skyline
-    if (kind === 'rain' || kind === 'storm') {
-      for (let ri = 0; ri < 14; ri++) {
-        const rx = (ri * 13 + seed * 17 + Math.floor(t * 28)) % (w - 3);
-        const ry = (ri * 7 + Math.floor(t * 42)) % (h - 3);
-        px(x + 1 + rx, y + 1 + ry, 1, 2, 'rgba(125, 211, 252, 0.75)');
-      }
-    } else if (kind === 'snow') {
-      for (let si = 0; si < 12; si++) {
-        const sx = (si * 11 + seed * 19 + Math.floor(t * 6 + Math.sin(t + si) * 2)) % (w - 2);
-        const sy = (si * 9 + Math.floor(t * 10)) % (h - 2);
-        px(x + 1 + sx, y + 1 + sy, 1, 1, '#f8fafc');
-      }
-    } else if (kind === 'fog') {
-      px(x + 1, y + 13, w - 2, 3, 'rgba(226, 232, 240, 0.32)');
-      px(x + 1, y + 20, w - 2, 4, 'rgba(226, 232, 240, 0.38)');
-    }
-
-    // Window mullions & sill
-    px(x + Math.floor(w / 3), y, 2, h, '#263042');
-    px(x + Math.floor((w * 2) / 3), y, 2, h, '#263042');
-    px(x, y + Math.floor(h * 0.58), w, 2, '#263042');
-    px(x - 3, y + h + 1, w + 6, 2, '#475569');
-    if (kind === 'snow') px(x - 2, y + h, w + 4, 1, '#f1f5f9');
-    px(x - 3, y + h + 3, w + 6, 1, '#0f141d');
+    // Tastaturen & kleine Kaffeetassen links/rechts
+    px(x0 + 8, y - 17, 9, 1, '#334155');
+    px(x0 + w - 17, y - 17, 9, 1, '#334155');
+    px(x0 + 18, y - 19, 3, 3, '#f8fafc');
+    px(x0 + w - 21, y - 19, 3, 3, '#fef08a');
   }
 
-  function drawClockHand(cx, cy, angleRad, maxLen, color) {
-    const dx = Math.sin(angleRad);
-    const dy = -Math.cos(angleRad);
-    for (let r = 1; r <= maxLen; r++) {
-      px(cx + Math.round(dx * r), cy + Math.round(dy * r), 1, 1, color);
-    }
-  }
-
-  function drawWallClock(cx, cy, env) {
-    pxOutline(cx - 5, cy - 5, 11, 11, '#f1f5f9', '#1e293b');
-    px(cx - 4, cy - 4, 9, 1, '#cbd5e1');
-    px(cx, cy - 4, 1, 1, '#64748b');
-    px(cx + 4, cy, 1, 1, '#64748b');
-    px(cx, cy + 4, 1, 1, '#64748b');
-    px(cx - 4, cy, 1, 1, '#64748b');
-
-    const hours = env ? env.hours : new Date().getHours();
-    const minutes = env ? env.minutes : new Date().getMinutes();
-    const hourAngle = (((hours % 12) + minutes / 60) / 12) * Math.PI * 2;
-    const minAngle = (minutes / 60) * Math.PI * 2;
-
-    // Minute hand (3px radius) & Hour hand (2px radius) + center pin
-    drawClockHand(cx, cy, minAngle, 3, '#334155');
-    drawClockHand(cx, cy, hourAngle, 2, '#0f172a');
-    px(cx, cy, 1, 1, '#dc2626');
-  }
-
-  function drawWallArt(x, y) {
-    pxOutline(x, y, 20, 22, '#1e293b', '#0f172a');
-    px(x + 1, y + 1, 18, 20, '#d97706');
-    px(x + 2, y + 2, 16, 18, '#0f172a');
-    px(x + 4, y + 4, 12, 14, '#1e1b4b');
-    px(x + 8, y + 6, 4, 4, '#f43f5e');
-    px(x + 4, y + 12, 6, 6, '#312e81');
-    px(x + 9, y + 10, 7, 8, '#4338ca');
-  }
-
-  // --- Right Column Zones: Kitchen, Kanban Board, Lounge ---
-  function drawKitchenZone(t) {
-    const { splitX, vw, rxCenter, counterY, bistroY } = layout;
-    const shelfX = splitX + 10;
-
-    // Upper wall shelf with coffee jars & mugs
-    pxOutline(shelfX, 12, 76, 16, '#3b2d24', '#14100d');
-    px(shelfX + 1, 13, 74, 2, '#574336');
-    px(shelfX + 1, 20, 74, 1, '#241b15');
-    px(shelfX + 6, 15, 4, 5, '#f8fafc');
-    px(shelfX + 12, 15, 4, 5, '#38bdf8');
-    px(shelfX + 20, 14, 6, 6, '#b45309');
-    px(shelfX + 21, 13, 4, 1, '#78350f');
-    px(shelfX + 30, 15, 4, 5, '#f43f5e');
-    px(shelfX + 38, 14, 7, 6, '#10b981');
-    px(shelfX + 50, 15, 5, 5, '#eab308');
-    px(shelfX + 60, 14, 6, 6, '#cbd5e1');
-
-    // Kitchen Counter
-    const cLeft = splitX + 8;
-    const cW = Math.min(104, vw - splitX - 36);
-    drawEllipseShadow(cLeft + cW / 2, counterY + 26, cW / 2 + 2, 4, 0.35);
-    pxOutline(cLeft, counterY, cW, 24, '#2d3748', '#0f141c');
-    px(cLeft - 1, counterY - 4, cW + 2, 5, '#e2e8f0');
-    px(cLeft - 1, counterY - 4, cW + 2, 1, '#f8fafc');
-    px(cLeft - 1, counterY, cW + 2, 1, '#94a3b8');
-
-    for (let cx = cLeft + 4; cx < cLeft + cW - 18; cx += 22) {
-      px(cx, counterY + 3, 19, 19, '#1e293b');
-      px(cx + 1, counterY + 4, 17, 17, '#273244');
-      px(cx + 14, counterY + 8, 1, 5, '#94a3b8');
-    }
-
-    // Dual-Group Espresso Machine on left of counter
-    const espX = cLeft + 6;
-    const espY = counterY - 21;
-    pxOutline(espX, espY, 22, 18, '#1e293b', '#090d14');
-    px(espX + 1, espY + 1, 20, 3, '#cbd5e1');
-    px(espX + 1, espY + 4, 20, 3, '#dc2626');
-    px(espX + 5, espY + 5, 2, 2, '#4ade80');
-    px(espX + 10, espY + 5, 3, 2, '#f8fafc');
-    px(espX + 3, espY + 8, 16, 7, '#0f172a');
-    px(espX + 6, espY + 9, 3, 3, '#94a3b8');
-    px(espX + 13, espY + 9, 3, 3, '#94a3b8');
-    px(espX + 6, espY + 13, 3, 2, '#f8fafc');
-    px(espX + 13, espY + 13, 3, 2, '#38bdf8');
-
-    const sOff = Math.floor(t * 3);
-    for (let i = 0; i < 3; i++) {
-      const sy = espY - 3 - i * 3 - (sOff % 2);
-      const sx = espX + 8 + ((i + sOff) % 2) * 2;
-      px(sx, sy, 2, 2, 'rgba(226, 232, 240, 0.45)');
-    }
-
-    // Sink & Faucet
-    const sinkX = cLeft + 38;
-    px(sinkX, counterY - 3, 18, 3, '#64748b');
-    px(sinkX + 2, counterY - 3, 14, 2, '#334155');
-    px(sinkX + 8, counterY - 9, 2, 6, '#cbd5e1');
-    px(sinkX + 5, counterY - 9, 4, 2, '#cbd5e1');
-
-    // Pastry Tray
-    if (cW >= 84) {
-      const trayX = cLeft + 64;
-      px(trayX, counterY - 5, 14, 2, '#94a3b8');
-      px(trayX + 2, counterY - 7, 4, 2, '#f59e0b');
-      px(trayX + 7, counterY - 7, 3, 2, '#ef4444');
-      px(trayX + 10, counterY - 7, 3, 2, '#84cc16');
-    }
-
-    // Water Dispenser Tower on right of counter
-    const wdX = vw - 22;
-    const wdY = counterY - 20;
-    drawEllipseShadow(wdX + 6, counterY + 25, 10, 3, 0.35);
-    pxOutline(wdX + 1, wdY, 12, 16, '#0ea5e9', '#082f49');
-    px(wdX + 2, wdY + 1, 10, 14, '#38bdf8');
-    px(wdX + 3, wdY + 2, 3, 11, '#7dd3fc');
-    const bubY = wdY + 14 - (Math.floor(t * 5) % 11);
-    px(wdX + 7, bubY, 2, 2, '#e0f2fe');
-    pxOutline(wdX, wdY + 16, 14, 28, '#e2e8f0', '#0f172a');
-    px(wdX + 1, wdY + 17, 12, 26, '#f1f5f9');
-    px(wdX + 2, wdY + 22, 10, 7, '#1e293b');
-    px(wdX + 4, wdY + 23, 2, 3, '#ef4444');
-    px(wdX + 8, wdY + 23, 2, 3, '#3b82f6');
-
-    // Bistro High Table & Barstools
-    drawEllipseShadow(rxCenter, bistroY + 12, 14, 5, 0.35);
-    drawBarstool(rxCenter - 24, bistroY + 2);
-    drawBarstool(rxCenter + 24, bistroY + 2);
-    px(rxCenter - 2, bistroY, 4, 12, '#1e293b');
-    px(rxCenter - 6, bistroY + 10, 12, 2, '#334155');
-    pxOutline(rxCenter - 12, bistroY - 8, 24, 9, '#9a5b25', '#14100c');
-    px(rxCenter - 11, bistroY - 7, 22, 6, '#b86f30');
-    px(rxCenter - 10, bistroY - 7, 20, 2, '#ce8340');
-    px(rxCenter - 7, bistroY - 6, 3, 3, '#f8fafc');
-    px(rxCenter + 4, bistroY - 5, 3, 3, '#fbbf24');
-  }
-
-  function drawBarstool(cx, cy) {
-    drawEllipseShadow(cx, cy + 8, 6, 2, 0.3);
-    px(cx - 1, cy + 1, 2, 7, '#334155');
-    px(cx - 3, cy + 7, 6, 1, '#475569');
-    pxOutline(cx - 4, cy - 2, 8, 4, '#7c2d12', '#14100c');
-    px(cx - 3, cy - 2, 6, 2, '#9a3412');
-  }
-
-  function drawBoardZone(t, hasWaiting) {
-    const { splitX, vw, rxCenter, boardY } = layout;
-    const bw = Math.min(116, vw - splitX - 24);
-    const bx = Math.round(rxCenter - bw / 2);
-
-    drawEllipseShadow(rxCenter, boardY + 40, bw / 2, 4, 0.3);
-    px(bx + 6, boardY + 30, 3, 10, '#334155');
-    px(bx + bw - 9, boardY + 30, 3, 10, '#334155');
-    px(bx + 3, boardY + 39, 9, 2, '#475569');
-    px(bx + bw - 12, boardY + 39, 9, 2, '#475569');
-
-    const frameColor = hasWaiting ? (Math.floor(t * 4) % 2 === 0 ? '#f59e0b' : '#d97706') : '#cbd5e1';
-    pxOutline(bx, boardY, bw, 32, frameColor, '#0f172a');
-    px(bx + 2, boardY + 2, bw - 4, 28, '#151c2c');
-
-    const colW = Math.floor((bw - 4) / 3);
-    px(bx + 2 + colW, boardY + 4, 1, 24, '#293548');
-    px(bx + 2 + colW * 2, boardY + 4, 1, 24, '#293548');
-
-    px(bx + 6, boardY + 4, colW - 8, 2, '#475569');
-    px(bx + 6 + colW, boardY + 4, colW - 8, 2, '#f59e0b');
-    px(bx + 6 + colW * 2, boardY + 4, colW - 8, 2, '#10b981');
-
-    drawStickyNote(bx + 6, boardY + 9, '#facc15');
-    drawStickyNote(bx + 16, boardY + 9, '#38bdf8');
-    drawStickyNote(bx + 6, boardY + 18, '#f472b6');
-
-    drawStickyNote(bx + 6 + colW, boardY + 9, '#fb923c');
-    drawStickyNote(bx + 16 + colW, boardY + 9, '#facc15');
-    if (hasWaiting) {
-      drawStickyNote(bx + 6 + colW, boardY + 18, '#ef4444');
-    }
-
-    const c3X = bx + 6 + colW * 2;
-    px(c3X, boardY + 10, 10, 5, '#3b82f6');
-    px(c3X + 10, boardY + 12, 4, 1, '#94a3b8');
-    px(c3X + 14, boardY + 10, 10, 5, '#10b981');
-    px(c3X + 2, boardY + 18, 20, 2, '#64748b');
-    px(c3X + 2, boardY + 22, 14, 2, '#64748b');
-
-    px(rxCenter - 20, boardY + 30, 40, 2, '#94a3b8');
-    px(rxCenter - 16, boardY + 29, 5, 1, '#ef4444');
-    px(rxCenter - 8, boardY + 29, 5, 1, '#3b82f6');
-    px(rxCenter, boardY + 29, 5, 1, '#22c55e');
-  }
-
-  function drawStickyNote(x, y, color) {
-    px(x, y, 8, 7, 'rgba(0,0,0,0.4)');
-    px(x, y, 7, 6, color);
-    px(x + 1, y + 2, 5, 1, 'rgba(0,0,0,0.25)');
-    px(x + 1, y + 4, 4, 1, 'rgba(0,0,0,0.25)');
-  }
-
-  function drawLoungeZone() {
-    const { splitX, vw, vh, rxCenter, z3Top, sofaY, row2Y, row3Y } = layout;
-    const rugX = splitX + 10;
-    const rugY = z3Top + 18;
-    const rugW = vw - splitX - 20;
-    const rugH = Math.max(56, vh - rugY - 6);
-
-    // Cozy Persian / Woven Area Rug
-    px(rugX, rugY, rugW, rugH, '#3b1d2e');
-    px(rugX + 2, rugY + 2, rugW - 4, rugH - 4, '#59283c');
-    px(rugX + 4, rugY + 4, rugW - 8, rugH - 8, '#283149');
-    for (let rx = rugX + 10; rx < rugX + rugW - 12; rx += 16) {
-      px(rx, rugY + 6, 4, 2, '#d97706');
-      px(rx, rugY + rugH - 8, 4, 2, '#d97706');
-    }
-    for (let ry = rugY + 2; ry < rugY + rugH - 2; ry += 4) {
-      px(rugX - 2, ry, 2, 2, '#cbd5e1');
-      px(rugX + rugW, ry, 2, 2, '#cbd5e1');
-    }
-
-    // Warm Standing Floor Lamp (top-right of lounge)
-    const lampX = vw - 16;
-    const lampY = sofaY - 26;
-    offCtx.fillStyle = 'rgba(251, 191, 36, 0.08)';
-    offCtx.fillRect(lampX - 18, lampY, 28, 34);
-    px(lampX, lampY + 8, 2, 22, '#78350f');
-    px(lampX - 3, lampY + 29, 8, 2, '#92400e');
-    pxOutline(lampX - 5, lampY, 12, 8, '#fef3c7', '#451a03');
-    px(lampX - 4, lampY + 1, 10, 3, '#fde68a');
-    px(lampX - 4, lampY + 4, 10, 3, '#f59e0b');
-
-    // Wide Chesterfield Leather Sofa (4 seats wide)
-    const sLeft = splitX + 18;
-    const sW = Math.min(118, vw - splitX - 38);
-    const sTop = sofaY - 18;
-    drawEllipseShadow(sLeft + sW / 2, sTop + 25, sW / 2 + 2, 5, 0.45);
-    pxOutline(sLeft, sTop, sW, 12, '#7c2d12', '#170d08');
-    px(sLeft + 1, sTop + 1, sW - 2, 3, '#b45309');
-    for (let bx = sLeft + 9; bx < sLeft + sW - 8; bx += 13) {
-      px(bx, sTop + 5, 2, 2, '#431407');
-      px(bx, sTop + 4, 1, 1, '#d97706');
-    }
-    pxOutline(sLeft, sTop + 11, sW, 11, '#9a3412', '#170d08');
-    const cushW = Math.floor((sW - 6) / 4);
-    for (let i = 0; i < 4; i++) {
-      const sx = sLeft + 3 + i * cushW;
-      px(sx, sTop + 12, cushW - 2, 8, '#b45309');
-      px(sx + 1, sTop + 12, cushW - 4, 2, '#c25e00');
-    }
-    pxOutline(sLeft - 4, sTop + 5, 7, 18, '#7c2d12', '#170d08');
-    px(sLeft - 3, sTop + 6, 5, 3, '#b45309');
-    pxOutline(sLeft + sW - 3, sTop + 5, 7, 18, '#7c2d12', '#170d08');
-    px(sLeft + sW - 2, sTop + 6, 5, 3, '#b45309');
-    px(sLeft - 1, sTop + 22, 4, 2, '#291811');
-    px(sLeft + sW - 3, sTop + 22, 4, 2, '#291811');
-
-    // Left & Right Lounge Armchairs / Poufs (Row 2)
-    drawLoungePouf(splitX + 24, row2Y - 2, '#0284c7', '#38bdf8');
-    drawLoungePouf(vw - 24, row2Y - 2, '#0284c7', '#38bdf8');
-
-    // Low Glass & Walnut Coffee Table in center of Row 2
-    const ctY = row2Y - 6;
-    drawEllipseShadow(rxCenter, ctY + 11, 22, 4, 0.35);
-    pxOutline(rxCenter - 21, ctY, 42, 10, '#452719', '#140b07');
-    px(rxCenter - 19, ctY + 1, 38, 7, '#1e3a5f');
-    px(rxCenter - 17, ctY + 2, 12, 1, '#38bdf8');
-    px(rxCenter - 15, ctY + 3, 7, 4, '#f43f5e');
-    px(rxCenter - 14, ctY + 4, 5, 2, '#fda4af');
-    px(rxCenter + 5, ctY + 3, 8, 4, '#e2e8f0');
-
-    // Front-row Cozy Floor Cushions (Row 3)
-    const { rightW } = layout;
-    drawLoungePouf(Math.round(splitX + rightW * 0.25), row3Y - 2, '#0d9488', '#2dd4bf');
-    drawLoungePouf(Math.round(splitX + rightW * 0.52), row3Y - 2, '#7c3aed', '#a78bfa');
-    drawLoungePouf(Math.round(splitX + rightW * 0.78), row3Y - 2, '#0d9488', '#2dd4bf');
-  }
-
-  function drawLoungePouf(cx, cy, baseCol, hiCol) {
-    drawEllipseShadow(cx, cy + 4, 8, 3, 0.35);
-    pxOutline(cx - 7, cy - 3, 14, 7, baseCol, '#0f172a');
-    px(cx - 6, cy - 3, 12, 2, hiCol);
-  }
-
-  // --- Bookcase (Bücherregal) & Potted Plants ---
-  function drawBookcase(b) {
-    if (!b) return;
-    const { x, y, w, h } = b;
-    const left = Math.round(x - w / 2);
-    const top = Math.round(y - h);
-
-    drawEllipseShadow(x, y + 3, w / 2 + 2, 4, 0.42);
-
-    // Outer walnut cabinet frame & dark interior backing
-    pxOutline(left, top, w, h + 2, '#693b1c', '#0f141d');
-    px(left + 1, top + 1, w - 2, 2, '#a16232');
-    px(left + 2, top + 3, w - 4, h - 2, '#2b180c');
-
-    // Three horizontal shelves
-    const s1 = top + 9;
-    const s2 = top + 16;
-    const s3 = top + 23;
-    px(left + 1, s1, w - 2, 2, '#854d27');
-    px(left + 1, s1, w - 2, 1, '#a16232');
-    px(left + 1, s2, w - 2, 2, '#854d27');
-    px(left + 1, s2, w - 2, 1, '#a16232');
-    px(left + 1, s3, w - 2, 2, '#854d27');
-
-    // Shelf 1 (top): Books + miniature globe + golden cup
-    const b1Y = s1 - 5;
-    px(left + 3, b1Y, 2, 5, '#ef4444');
-    px(left + 5, b1Y + 1, 2, 4, '#3b82f6');
-    px(left + 7, b1Y, 3, 5, '#10b981');
-    px(left + 10, b1Y + 1, 2, 4, '#f59e0b');
-    // Mini globe on brass stand
-    px(left + 15, s1 - 1, 3, 1, '#d97706');
-    px(left + 15, s1 - 4, 3, 3, '#0ea5e9');
-    px(left + 16, s1 - 3, 1, 2, '#4ade80');
-    // Golden trophy / mug + more books
-    px(left + 20, s1 - 4, 3, 4, '#fbbf24');
-    px(left + 21, s1 - 3, 1, 2, '#fef08a');
-    px(left + 25, b1Y, 2, 5, '#a855f7');
-    px(left + 27, b1Y + 1, 2, 4, '#ec4899');
-
-    // Shelf 2 (middle): Dense colorful row of reference books
-    const b2Y = s2 - 5;
-    const shelf2Colors = ['#38bdf8', '#f97316', '#e2e8f0', '#22c55e', '#f43f5e', '#eab308', '#6366f1', '#14b8a6', '#fb7185'];
-    let bx = left + 3;
-    for (let i = 0; i < shelf2Colors.length && bx < left + w - 4; i++) {
-      const bw = (i % 3 === 1) ? 3 : 2;
-      const bh = (i % 2 === 0) ? 5 : 4;
-      px(bx, s2 - bh, bw, bh, shelf2Colors[i]);
-      if (bw === 3) px(bx + 1, s2 - bh + 1, 1, bh - 2, 'rgba(255,255,255,0.28)');
-      bx += bw + (i === 4 ? 2 : 0);
-    }
-
-    // Shelf 3 (bottom): Thick binders & horizontal book stacks
-    const b3Y = s3 - 5;
-    px(left + 3, b3Y, 3, 5, '#1d4ed8');
-    px(left + 4, b3Y + 1, 1, 1, '#93c5fd');
-    px(left + 6, b3Y, 3, 5, '#b91c1c');
-    px(left + 7, b3Y + 1, 1, 1, '#fca5a5');
-    px(left + 9, b3Y, 3, 5, '#047857');
-    // Horizontal stack of books
-    px(left + 14, s3 - 2, 7, 2, '#d97706');
-    px(left + 15, s3 - 4, 6, 2, '#7c3aed');
-    px(left + 23, b3Y + 1, 2, 4, '#f472b6');
-    px(left + 25, b3Y, 3, 5, '#475569');
-
-    // Top of bookcase: Small potted trailing ivy (Efeutute) + book stack
-    px(left + 4, top - 2, 6, 2, '#dc2626');
-    px(left + 5, top - 4, 5, 2, '#2563eb');
-    pxOutline(left + w - 9, top - 4, 6, 4, '#d97706', '#0f172a');
-    px(left + w - 10, top - 6, 8, 3, '#16a34a');
-    px(left + w - 8, top - 7, 5, 2, '#4ade80');
-    // Vines cascading down the right side of the bookcase
-    px(left + w - 3, top - 3, 2, 6, '#15803d');
-    px(left + w - 2, top + 2, 2, 6, '#22c55e');
-    px(left + w - 3, top + 7, 1, 4, '#4ade80');
-  }
-
+  // --- 7. Topfpflanzen ---
   function drawPlant(p) {
-    const { x, y, kind } = p;
-    drawEllipseShadow(x, y + 6, 7, 3, 0.38);
-
-    const isWhitePot = kind === 'ficus' || kind === 'fern';
-    const potBase = isWhitePot ? '#cbd5e1' : '#b45309';
-    const potHi = isWhitePot ? '#f1f5f9' : '#d97706';
-    const potRim = isWhitePot ? '#e2e8f0' : '#f59e0b';
-
-    pxOutline(x - 5, y - 3, 10, 8, potBase, '#14100d');
-    px(x - 4, y - 2, 4, 6, potHi);
-    pxOutline(x - 6, y - 5, 12, 3, potHi, '#14100d');
-    px(x - 5, y - 5, 5, 1, potRim);
-
-    if (kind === 'monstera') {
-      pxOutline(x - 7, y - 13, 14, 8, '#15803d', '#091910');
-      px(x - 5, y - 16, 10, 4, '#16a34a');
-      px(x - 6, y - 12, 5, 4, '#22c55e');
-      px(x + 2, y - 14, 4, 5, '#22c55e');
-      px(x - 2, y - 15, 4, 3, '#4ade80');
-    } else if (kind === 'palm') {
-      pxOutline(x - 8, y - 12, 16, 6, '#15803d', '#091910');
-      pxOutline(x - 5, y - 17, 10, 6, '#16a34a', '#091910');
-      px(x - 7, y - 11, 5, 2, '#4ade80');
-      px(x + 2, y - 11, 5, 2, '#4ade80');
-      px(x - 3, y - 16, 6, 2, '#4ade80');
-    } else if (kind === 'ficus') {
-      // Braided wooden trunk + round leafy canopy
-      px(x - 1, y - 13, 3, 8, '#78350f');
-      px(x, y - 12, 1, 6, '#a16207');
-      pxOutline(x - 7, y - 21, 14, 9, '#15803d', '#091910');
-      px(x - 5, y - 23, 10, 3, '#16a34a');
-      px(x - 5, y - 20, 5, 4, '#22c55e');
-      px(x + 1, y - 19, 4, 3, '#4ade80');
-      px(x - 3, y - 22, 6, 2, '#4ade80');
-    } else if (kind === 'cactus') {
-      // Ribbed saguaro cactus with a bright pink blossom on top
-      pxOutline(x - 3, y - 17, 6, 12, '#15803d', '#091910');
-      px(x - 1, y - 16, 2, 10, '#22c55e');
-      pxOutline(x - 6, y - 14, 3, 5, '#16a34a', '#091910');
-      pxOutline(x + 3, y - 15, 3, 5, '#16a34a', '#091910');
-      // Pink cactus flower
-      px(x - 2, y - 19, 4, 2, '#ec4899');
-      px(x - 1, y - 20, 2, 2, '#f9a8d4');
-    } else if (kind === 'fern') {
-      // Lush cascading Boston fern
-      pxOutline(x - 8, y - 11, 16, 7, '#15803d', '#091910');
-      px(x - 6, y - 14, 12, 5, '#16a34a');
-      px(x - 7, y - 9, 4, 4, '#22c55e');
-      px(x + 4, y - 9, 4, 4, '#22c55e');
-      px(x - 4, y - 13, 8, 3, '#4ade80');
-    } else if (kind === 'ivy') {
-      // Trailing pothos / ivy overflowing the pot
-      pxOutline(x - 6, y - 12, 12, 7, '#15803d', '#091910');
-      px(x - 4, y - 13, 8, 4, '#22c55e');
-      px(x - 2, y - 12, 4, 2, '#4ade80');
-      px(x - 5, y - 5, 2, 6, '#16a34a');
-      px(x - 5, y, 2, 3, '#4ade80');
-      px(x + 3, y - 5, 2, 7, '#15803d');
-      px(x + 3, y + 1, 2, 2, '#22c55e');
+    const x = Math.round(p.x);
+    const y = Math.round(p.y);
+    drawShadow(x, y + 1, 6, 2, 0.3);
+    pxOutline(x - 4, y - 7, 8, 7, '#b4654a', '#24140e');
+    px(x - 5, y - 8, 10, 2, '#cc7a5b');
+    px(x - 3, y - 6, 2, 5, '#d48668');
+    if (p.kind === 'palm') {
+      px(x - 1, y - 16, 2, 9, '#15803d');
+      px(x - 7, y - 18, 6, 3, '#22c55e');
+      px(x + 1, y - 19, 6, 3, '#4ade80');
+      px(x - 5, y - 14, 10, 3, '#16a34a');
+    } else if (p.kind === 'fern') {
+      px(x - 6, y - 13, 12, 5, '#16a34a');
+      px(x - 4, y - 16, 8, 4, '#4ade80');
+      px(x - 7, y - 10, 4, 2, '#22c55e');
+      px(x + 3, y - 10, 4, 2, '#22c55e');
     } else {
-      pxOutline(x - 4, y - 17, 8, 12, '#166534', '#091910');
-      px(x - 3, y - 16, 2, 10, '#22c55e');
-      px(x, y - 18, 2, 12, '#4ade80');
-      px(x + 2, y - 14, 2, 8, '#16a34a');
+      // Monstera
+      px(x - 6, y - 16, 5, 5, '#15803d');
+      px(x + 1, y - 17, 5, 5, '#22c55e');
+      px(x - 3, y - 20, 6, 5, '#4ade80');
+      px(x - 2, y - 13, 4, 6, '#16a34a');
     }
   }
 
-  // --- Detailed Workstations (Desks, Monitors, Chairs, Accessories) ---
-  function drawDeskBase(d, occupant, t) {
-    const { x, y, idx } = d;
-    const isWorking = occupant && occupant.mode === 'active' && Math.hypot(occupant.x - d.seatX, occupant.y - d.seatY) < 6;
-    const isWaitingAtDesk = occupant && occupant.mode === 'waiting' && Math.hypot(occupant.x - d.seatX, occupant.y - d.seatY) < 6;
+  // --- 8. Pixel-Sprechblasen über dem Kopf (Tool-Icons & Wartet-?) ---
+  function drawThoughtBubble(cx, topY, kind, t) {
+    const bob = kind === 'question' ? Math.round(Math.sin(t * 6) * 1.6) : Math.round(Math.sin(t * 3) * 0.6);
+    const bx = Math.round(cx - 7);
+    const by = Math.round(topY - 15 + bob);
+    const isWait = kind === 'question';
+    const bg = isWait ? '#f59e0b' : '#f8fafc';
+    const border = isWait ? '#451a03' : '#1e293b';
 
-    drawEllipseShadow(x, y + 10, 28, 6, 0.38);
+    // Blasen-Körper + kleine Spitze unten
+    pxOutline(bx, by, 14, 11, bg, border);
+    px(cx - 1, by + 11, 3, 2, bg);
+    px(cx - 2, by + 11, 1, 1, border);
+    px(cx + 2, by + 11, 1, 1, border);
+    px(cx, by + 13, 1, 1, border);
 
-    px(x - 24, y - 2, 3, 13, '#1e293b');
-    px(x + 21, y - 2, 3, 13, '#1e293b');
-    px(x - 24, y + 9, 3, 2, '#475569');
-    px(x + 21, y + 9, 3, 2, '#475569');
-    px(x - 21, y + 2, 42, 6, '#0f172a');
-
-    // Beveled Walnut/Oak Desk Surface (52×16)
-    pxOutline(x - 26, y - 12, 52, 16, '#854d27', '#0f141d');
-    px(x - 25, y - 11, 50, 12, '#a16232');
-    px(x - 25, y - 11, 50, 1, '#bd7844');
-    px(x - 20, y - 7, 18, 1, '#935629');
-    px(x + 4, y - 4, 16, 1, '#935629');
-    px(x - 25, y + 1, 50, 3, '#693b1c');
-
-    // Dark Desk Mat + Mechanical Keyboard + Mouse
-    px(x - 12, y - 5, 24, 6, '#1e293b');
-    px(x - 9, y - 4, 13, 4, '#334155');
-    px(x - 8, y - 3, 11, 2, '#94a3b8');
-    px(x - 8, y - 3, 2, 1, '#ef4444');
-    px(x - 5, y - 2, 5, 1, '#cbd5e1');
-    px(x + 7, y - 3, 3, 3, '#cbd5e1');
-    px(x + 8, y - 3, 1, 1, '#38bdf8');
-
-    // Left accessory: Brass Desk Lamp or Stack of Books
-    if (idx % 2 === 0) {
-      px(x - 22, y - 8, 4, 2, '#475569');
-      px(x - 21, y - 13, 1, 5, '#94a3b8');
-      px(x - 20, y - 14, 5, 3, '#f59e0b');
-      if (isWorking) {
-        offCtx.fillStyle = 'rgba(253, 224, 71, 0.14)';
-        offCtx.fillRect(x - 22, y - 11, 10, 9);
-      }
+    if (kind === 'question') {
+      // Großes knackiges "?"
+      px(bx + 5, by + 2, 4, 1, '#fffbeb');
+      px(bx + 8, by + 3, 2, 2, '#fffbeb');
+      px(bx + 6, by + 5, 3, 1, '#fffbeb');
+      px(bx + 6, by + 6, 2, 1, '#fffbeb');
+      px(bx + 6, by + 8, 2, 2, '#fffbeb');
+    } else if (kind === 'edit') {
+      // Pixel-Stift (diagonal)
+      px(bx + 8, by + 2, 3, 2, '#f59e0b');
+      px(bx + 6, by + 4, 3, 2, '#fbbf24');
+      px(bx + 4, by + 6, 3, 2, '#fbbf24');
+      px(bx + 3, by + 8, 2, 1, '#334155');
+    } else if (kind === 'search') {
+      // Pixel-Lupe
+      px(bx + 4, by + 2, 4, 1, '#2563eb');
+      px(bx + 3, by + 3, 1, 3, '#2563eb');
+      px(bx + 8, by + 3, 1, 3, '#2563eb');
+      px(bx + 4, by + 6, 4, 1, '#2563eb');
+      px(bx + 4, by + 3, 4, 3, '#bfdbfe');
+      px(bx + 8, by + 6, 2, 2, '#1e293b');
+      px(bx + 9, by + 8, 2, 1, '#1e293b');
     } else {
-      px(x - 23, y - 9, 7, 3, '#dc2626');
-      px(x - 22, y - 8, 5, 1, '#f8fafc');
-      px(x - 22, y - 11, 6, 2, '#2563eb');
-    }
-
-    // Right accessory: Coffee Mug or Sticky Notepad
-    if ((idx + 1) % 3 !== 0) {
-      const mugColors = ['#f8fafc', '#ef4444', '#38bdf8', '#fbbf24'];
-      const mc = mugColors[idx % mugColors.length];
-      px(x + 17, y - 6, 4, 4, mc);
-      px(x + 21, y - 5, 1, 2, mc);
-      if (isWorking) {
-        const sy = y - 8 - (Math.floor(t * 3 + idx) % 2);
-        px(x + 18, sy, 1, 2, 'rgba(255,255,255,0.45)');
-      }
-    } else {
-      px(x + 16, y - 7, 6, 5, '#fef08a');
-      px(x + 17, y - 5, 4, 1, '#94a3b8');
-    }
-
-    // Widescreen Monitor
-    px(x - 3, y - 11, 6, 2, '#334155');
-    px(x - 1, y - 14, 2, 3, '#475569');
-    pxOutline(x - 10, y - 25, 20, 12, '#1e293b', '#090d14');
-    px(x - 9, y - 24, 18, 10, '#0b101b');
-
-    if (isWorking) {
-      offCtx.fillStyle = 'rgba(56, 189, 248, 0.12)';
-      offCtx.fillRect(x - 14, y - 12, 28, 8);
-
-      const scroll = Math.floor(t * 5 + idx);
-      const codeColors = ['#4ade80', '#38bdf8', '#f472b6', '#facc15', '#a78bfa'];
-      for (let line = 0; line < 4; line++) {
-        const ly = y - 23 + line * 2;
-        const c1 = codeColors[(scroll + line) % codeColors.length];
-        const c2 = codeColors[(scroll + line + 2) % codeColors.length];
-        const indent = ((scroll + line) % 2) * 2;
-        const w1 = 4 + ((scroll * 3 + line * 5) % 5);
-        const w2 = 3 + ((scroll * 2 + line * 3) % 5);
-        px(x - 8 + indent, ly, w1, 1, c1);
-        if (indent + w1 + 2 + w2 < 16) {
-          px(x - 8 + indent + w1 + 1, ly, w2, 1, c2);
-        }
-      }
-      if (Math.floor(t * 4) % 2 === 0) {
-        px(x + 5, y - 16, 2, 1, '#4ade80');
-      }
-      px(x + 8, y - 14, 1, 1, '#22c55e');
-    } else if (isWaitingAtDesk) {
-      px(x - 7, y - 21, 14, 2, '#f59e0b');
-      px(x - 5, y - 18, 10, 2, '#fde68a');
-      px(x + 8, y - 14, 1, 1, '#f59e0b');
-    } else {
-      px(x - 7, y - 22, 4, 1, '#162033');
-      px(x - 8, y - 21, 4, 1, '#162033');
-      px(x + 8, y - 14, 1, 1, '#475569');
-    }
-
-    if (!occupant || Math.hypot(occupant.x - d.seatX, occupant.y - d.seatY) >= 8) {
-      drawChair(d.seatX, d.seatY - 3, false);
+      // Pixel-Blitz (Bash / Test / Run)
+      px(bx + 7, by + 1, 3, 2, '#eab308');
+      px(bx + 5, by + 3, 4, 2, '#f59e0b');
+      px(bx + 4, by + 5, 6, 2, '#eab308');
+      px(bx + 6, by + 7, 3, 2, '#f59e0b');
+      px(bx + 5, by + 9, 2, 1, '#ca8a04');
     }
   }
 
-  function drawChair(cx, cy, occupied) {
-    drawEllipseShadow(cx, cy + 4, 8, 3, 0.35);
-    // 5-star wheel base on floor
-    px(cx - 1, cy, 2, 4, '#1e293b');
-    px(cx - 5, cy + 3, 10, 1, '#334155');
-    px(cx - 6, cy + 4, 2, 1, '#0f172a');
-    px(cx + 4, cy + 4, 2, 1, '#0f172a');
-    // Seat cushion
-    pxOutline(cx - 6, cy - 3, 12, 4, '#1e293b', '#090d14');
-    px(cx - 5, cy - 3, 10, 2, '#334155');
-    // Armrests on left & right
-    px(cx - 7, cy - 6, 2, 4, '#1e293b');
-    px(cx + 5, cy - 6, 2, 4, '#1e293b');
-
-    if (!occupied) {
-      // Unoccupied chair pushed in: backrest & spine visible from behind
-      pxOutline(cx - 5, cy - 10, 10, 8, '#1e293b', '#090d14');
-      px(cx - 4, cy - 9, 8, 6, '#334155');
-      px(cx - 1, cy - 9, 2, 7, '#1e293b'); // Spine
-    }
-  }
-
-  function drawChairBackForeground(cx, cy) {
-    // Drawn in front of the seated worker's lower back (since worker faces North toward desk)
-    pxOutline(cx - 4, cy - 10, 8, 6, '#1e293b', '#090d14');
-    px(cx - 3, cy - 9, 6, 4, '#334155');
-    px(cx - 1, cy - 9, 2, 6, '#1e293b'); // Central lumbar spine post
-    // Gas lift post connecting backrest to wheel base
-    px(cx - 1, cy - 4, 2, 6, '#1e293b');
-    px(cx - 5, cy + 2, 10, 1, '#334155');
-    px(cx - 6, cy + 3, 2, 1, '#0f172a');
-    px(cx + 4, cy + 3, 2, 1, '#0f172a');
-  }
-
-  // --- Character Sprites (16×24 pixels with 1px dark outline, shading, hair, blink, accessories) ---
+  // --- 9. Entwickler-Sprites im warmen 16-Bit-Seitenprofil ---
   function drawActorSprite(a, t) {
     const x = Math.round(a.x);
     const y = Math.round(a.y);
+    const f = a.facing >= 0 ? 1 : -1;
     const ap = a.appearance;
+    const moving = Math.hypot(a.tx - a.x, a.ty - a.y) > 0.6;
+    const hovered = hoveredItem && hoveredItem.kind === 'actor' && hoveredItem.actor.id === a.id;
 
-    const dx = a.tx - a.x;
-    const dy = a.ty - a.y;
-    const dist = Math.hypot(dx, dy);
-    const moving = dist > 1.2;
-
-    const walkCycle = moving ? Math.sin(t * 12 + ap.phase) : 0;
-    const bob = moving ? (Math.abs(walkCycle) > 0.5 ? -1 : 0) : 0;
-    const isSeatedAtDesk = !moving && a.mode === 'active' && a.deskIdx >= 0;
-    const isTyping = isSeatedAtDesk;
-    const isSeatedOnSofa = !moving && a.mode === 'exited' && a.sofaPose !== 'stand';
-    const facingNorth = isSeatedAtDesk || (moving && dy < -0.4 && Math.abs(dy) >= Math.abs(dx) * 0.7);
-    const isHovered = hoveredItem && hoveredItem.kind === 'actor' && hoveredItem.actor.id === a.id;
-
-    drawEllipseShadow(x, y + 2, 7, 3, isHovered ? 0.55 : 0.38);
-
-    if (isHovered) {
-      pxOutline(x - 8, y - 1, 16, 4, 'rgba(56, 189, 248, 0.35)', '#38bdf8');
-    }
-
-    if (isSeatedAtDesk) {
-      // Draw chair seat cushion & armrests underneath the worker first
-      drawChair(x, y, true);
-    }
-
-    const legL = moving ? Math.round(walkCycle * 2) : 0;
-    const legR = moving ? -Math.round(walkCycle * 2) : 0;
-
-    if (isSeatedAtDesk) {
-      // Seated thighs/legs tucked forward under the desk
-      pxOutline(x - 4, y - 5, 3, 4, ap.pants.base, '#0b0e14');
-      pxOutline(x + 1, y - 5, 3, 4, ap.pants.shade, '#0b0e14');
-    } else if (isSeatedOnSofa) {
-      pxOutline(x - 4, y - 4, 3, 4, ap.pants.base, '#0b0e14');
-      pxOutline(x + 1, y - 4, 3, 4, ap.pants.base, '#0b0e14');
-      px(x - 4, y, 3, 2, '#0f172a');
-      px(x + 1, y, 3, 2, '#0f172a');
-    } else {
-      pxOutline(x - 4, y - 6 + legL, 3, 5, ap.pants.base, '#0b0e14');
-      pxOutline(x + 1, y - 6 + legR, 3, 5, ap.pants.shade, '#0b0e14');
-      px(x - 5, y - 1 + legL, 4, 2, '#0f172a');
-      px(x + 1, y - 1 + legR, 4, 2, '#0f172a');
-    }
-
-    const bodyY = y - 14 + bob;
-
-    if (facingNorth) {
-      // --- NORTH-FACING (BACK VIEW): Looking forward at the monitor / walking North ---
-      // 1. Arms reaching forward onto the desk keyboard (drawn before back torso so shoulders overlap cleanly)
-      if (isTyping) {
-        const handL = Math.floor(t * 14 + ap.phase) % 2;
-        const handR = (handL + 1) % 2;
-        // Hands on the keyboard (y - 14..y - 16)
-        px(x - 6, bodyY - 2 + handL, 2, 2, ap.skin.base);
-        px(x + 4, bodyY - 2 + handR, 2, 2, ap.skin.base);
-        // Forearms/sleeves angled forward toward keyboard
-        pxOutline(x - 7, bodyY + handL, 2, 5, ap.shirt.base, '#0b0e14');
-        pxOutline(x + 5, bodyY + handR, 2, 5, ap.shirt.shade, '#0b0e14');
-      } else {
-        const armSwing = moving ? Math.round(walkCycle * 2) : 0;
-        pxOutline(x - 7, bodyY + 1 + armSwing, 2, 5, ap.shirt.base, '#0b0e14');
-        px(x - 7, bodyY + 6 + armSwing, 2, 2, ap.skin.shade);
-        pxOutline(x + 5, bodyY + 1 - armSwing, 2, 5, ap.shirt.shade, '#0b0e14');
-        px(x + 5, bodyY + 6 - armSwing, 2, 2, ap.skin.shade);
-      }
-
-      // 2. Back of Torso / Shirt / Jacket (no front V-neck or front ID badge)
-      pxOutline(x - 5, bodyY, 10, 8, ap.shirt.base, '#0b0e14');
-      px(x + 2, bodyY, 3, 8, ap.shirt.shade);
-      px(x - 5, bodyY, 1, 7, ap.shirt.accent);
-      // Back collar / hoodie seam at neck
-      px(x - 3, bodyY, 6, 1, ap.shirt.shade);
-      px(x - 2, bodyY + 1, 4, 1, ap.shirt.shade);
-
-      // 3. Back of Head & Hair
-      const headY = bodyY - 9;
-      px(x - 2, bodyY - 1, 4, 2, ap.skin.shade); // Nape of neck
-      pxOutline(x - 5, headY, 10, 8, ap.skin.base, '#0b0e14');
-      px(x - 4, headY + 6, 8, 2, ap.skin.shade); // Lower nape shading
-      // Ears on left & right
-      px(x - 6, headY + 3, 1, 3, ap.skin.shade);
-      px(x + 5, headY + 3, 1, 3, ap.skin.shade);
-      if (ap.glasses) {
-        // Subtle glasses frame tips behind the ears
-        px(x - 5, headY + 3, 1, 1, '#1e293b');
-        px(x + 4, headY + 3, 1, 1, '#1e293b');
-      }
-
-      drawHairBack(x, headY, ap.hair, ap.hairStyle);
-
-      if (ap.headphones && isTyping) {
-        px(x - 6, headY - 1, 12, 1, '#334155');
-        px(x - 7, headY + 2, 2, 4, '#ef4444');
-        px(x + 5, headY + 2, 2, 4, '#ef4444');
-      }
-
-      // 4. Draw the chair backrest in front of the seated worker's lower back!
-      if (isSeatedAtDesk) {
-        drawChairBackForeground(x, y);
-      }
-    } else {
-      // --- SOUTH-FACING (FRONT VIEW): Coffee bar, Whiteboard, Lounge Sofa, Walking South ---
-      pxOutline(x - 5, bodyY, 10, 8, ap.shirt.base, '#0b0e14');
-      px(x + 2, bodyY, 3, 8, ap.shirt.shade);
-      px(x - 2, bodyY, 4, 2, '#f8fafc');
-      px(x - 1, bodyY + 1, 2, 2, ap.shirt.accent);
-      px(x + 1, bodyY + 4, 2, 3, '#e2e8f0');
-
-      if (!moving && a.mode === 'waiting') {
-        const wave = Math.floor(t * 4 + ap.phase) % 2;
-        pxOutline(x - 7, bodyY + 1, 2, 6, ap.shirt.base, '#0b0e14');
-        px(x - 7, bodyY + 6, 2, 2, ap.skin.base);
-        pxOutline(x + 5, bodyY - 4 - wave, 2, 6, ap.shirt.shade, '#0b0e14');
-        px(x + 5, bodyY - 5 - wave, 2, 2, ap.skin.base);
-      } else if (!moving && a.mode === 'idle') {
-        pxOutline(x - 7, bodyY + 1, 2, 6, ap.shirt.base, '#0b0e14');
-        px(x - 7, bodyY + 6, 2, 2, ap.skin.base);
-        pxOutline(x + 5, bodyY + 1, 2, 5, ap.shirt.shade, '#0b0e14');
-        px(x + 5, bodyY + 4, 2, 2, ap.skin.base);
-        pxOutline(x + 6, bodyY + 2, 3, 4, '#f8fafc', '#0b0e14');
-        px(x + 7, bodyY + 3, 2, 2, '#f59e0b');
-        const sy = bodyY - 1 - (Math.floor(t * 3 + ap.phase) % 2);
-        px(x + 7, sy, 1, 2, 'rgba(255, 255, 255, 0.5)');
-      } else {
-        const armSwing = moving ? Math.round(walkCycle * 2) : 0;
-        pxOutline(x - 7, bodyY + 1 - armSwing, 2, 6, ap.shirt.base, '#0b0e14');
-        px(x - 7, bodyY + 6 - armSwing, 2, 2, ap.skin.base);
-        pxOutline(x + 5, bodyY + 1 + armSwing, 2, 6, ap.shirt.shade, '#0b0e14');
-        px(x + 5, bodyY + 6 + armSwing, 2, 2, ap.skin.shade);
-      }
-
-      const headY = bodyY - 9;
-      px(x - 2, bodyY - 1, 4, 2, ap.skin.shade);
-      pxOutline(x - 5, headY, 10, 8, ap.skin.base, '#0b0e14');
-      px(x + 3, headY + 1, 2, 7, ap.skin.shade);
-      px(x - 4, headY + 7, 8, 1, ap.skin.shade);
-      px(x - 6, headY + 3, 1, 3, ap.skin.shade);
-      px(x + 5, headY + 3, 1, 3, ap.skin.shade);
-
-      const blinking = ((t + ap.phase) % 4.3) < 0.14;
-      if (a.mode === 'exited' && !moving) {
-        px(x - 3, headY + 4, 2, 1, '#475569');
-        px(x + 1, headY + 4, 2, 1, '#475569');
-      } else if (blinking) {
-        px(x - 3, headY + 4, 2, 1, '#1e293b');
-        px(x + 1, headY + 4, 2, 1, '#1e293b');
-      } else {
-        px(x - 3, headY + 3, 2, 2, '#0f172a');
-        px(x + 1, headY + 3, 2, 2, '#0f172a');
-        px(x - 3, headY + 3, 1, 1, '#f8fafc');
-        px(x + 1, headY + 3, 1, 1, '#f8fafc');
-      }
-
-      if (ap.glasses && a.mode !== 'exited') {
-        px(x - 4, headY + 3, 4, 3, 'rgba(56, 189, 248, 0.25)');
-        px(x, headY + 3, 4, 3, 'rgba(56, 189, 248, 0.25)');
-        px(x - 4, headY + 2, 8, 1, '#1e293b');
-      }
-
-      drawHair(x, headY, ap.hair, ap.hairStyle);
-    }
-
-    const headY = bodyY - 9;
-    if (a.mode === 'waiting') {
-      const bBob = Math.round(Math.sin(t * 5 + ap.phase));
-      const by = headY - 12 + bBob;
-      pxOutline(x - 5, by, 10, 9, '#fef3c7', '#0f172a');
-      px(x - 1, by + 9, 2, 2, '#fef3c7');
-      px(x - 2, by + 1, 4, 1, '#d97706');
-      px(x + 1, by + 2, 1, 2, '#d97706');
-      px(x - 1, by + 4, 2, 1, '#d97706');
-      px(x - 1, by + 6, 2, 1, '#dc2626');
-    } else if (a.mode === 'exited' && !moving) {
-      const zStep = Math.floor(t * 2 + ap.phase) % 3;
-      const zx = x + 5 + zStep * 2;
-      const zy = headY - 4 - zStep * 3;
-      px(zx, zy, 3, 1, '#94a3b8');
-      px(zx + 1, zy + 1, 1, 1, '#94a3b8');
-      px(zx, zy + 2, 3, 1, '#94a3b8');
-    }
-  }
-
-  function drawHair(x, headY, hair, style) {
-    const c = hair.base;
-    const hi = hair.hi;
-    if (style === 0) {
-      pxOutline(x - 5, headY - 2, 10, 3, c, '#0b0e14');
-      px(x - 5, headY + 1, 2, 2, c);
-      px(x + 3, headY + 1, 2, 1, c);
-      px(x - 3, headY - 2, 5, 1, hi);
-    } else if (style === 1) {
-      pxOutline(x - 5, headY - 2, 10, 3, c, '#0b0e14');
-      px(x - 4, headY - 4, 2, 2, c);
-      px(x - 1, headY - 4, 3, 2, c);
-      px(x + 3, headY - 3, 2, 2, c);
-      px(x - 1, headY - 3, 2, 1, hi);
-    } else if (style === 2) {
-      pxOutline(x - 6, headY - 2, 12, 3, c, '#0b0e14');
-      px(x - 6, headY + 1, 2, 8, c);
-      px(x + 4, headY + 1, 2, 8, c);
-      px(x - 4, headY - 2, 6, 1, hi);
-    } else if (style === 3) {
-      pxOutline(x - 3, headY - 5, 6, 3, c, '#0b0e14');
-      pxOutline(x - 5, headY - 2, 10, 3, c, '#0b0e14');
-      px(x - 2, headY - 5, 3, 1, hi);
-    } else if (style === 4) {
-      pxOutline(x - 6, headY - 4, 12, 5, c, '#0b0e14');
-      px(x - 7, headY - 1, 2, 4, c);
-      px(x + 5, headY - 1, 2, 4, c);
-      px(x - 4, headY - 3, 6, 2, hi);
-    } else {
-      pxOutline(x - 5, headY - 3, 10, 4, c, '#0b0e14');
-      px(x - 4, headY - 3, 7, 2, hi);
-      px(x - 6, headY, 12, 1, c);
-    }
-  }
-
-  function drawHairBack(x, headY, hair, style) {
-    const c = hair.base;
-    const hi = hair.hi;
-    if (style === 0) {
-      // Short crop from behind: full hair coverage down to tapered nape
-      pxOutline(x - 5, headY - 2, 10, 8, c, '#0b0e14');
-      px(x - 3, headY - 1, 6, 2, hi);
-      px(x - 4, headY + 6, 8, 1, c);
-    } else if (style === 1) {
-      // Spiky hair from behind
-      pxOutline(x - 5, headY - 2, 10, 8, c, '#0b0e14');
-      px(x - 4, headY - 4, 2, 2, c);
-      px(x - 1, headY - 4, 3, 2, c);
-      px(x + 3, headY - 3, 2, 2, c);
-      px(x - 2, headY - 1, 5, 2, hi);
-    } else if (style === 2) {
-      // Long flowing hair cascading down the back
-      pxOutline(x - 6, headY - 2, 12, 11, c, '#0b0e14');
-      px(x - 4, headY - 1, 8, 2, hi);
-      px(x - 3, headY + 3, 2, 5, hi);
-      px(x + 2, headY + 3, 2, 5, hi);
-    } else if (style === 3) {
-      // Full hair back with top bun on crown
-      pxOutline(x - 5, headY - 2, 10, 8, c, '#0b0e14');
-      pxOutline(x - 3, headY - 5, 6, 4, c, '#0b0e14');
-      px(x - 2, headY - 4, 4, 2, hi);
-      px(x - 3, headY - 1, 6, 1, '#f43f5e'); // Hair tie under bun
-    } else if (style === 4) {
-      // Voluminous curly afro from behind
-      pxOutline(x - 6, headY - 4, 12, 10, c, '#0b0e14');
-      px(x - 7, headY - 1, 14, 5, c);
-      px(x - 4, headY - 2, 8, 3, hi);
-    } else {
-      // Fitted cap / beanie from behind with snapback strap detail
-      pxOutline(x - 5, headY - 3, 10, 8, c, '#0b0e14');
-      px(x - 4, headY - 2, 8, 3, hi);
-      px(x - 2, headY + 3, 4, 2, '#0b0e14'); // Snapback cutout
-      px(x - 2, headY + 4, 4, 1, '#94a3b8'); // Adjustment strap
-    }
-  }
-
-  // --- Sub-Agent Sprite (Cute Mini-Bot / Helper Assistant) ---
-  function subAgentPosition(parent, idx) {
-    const offsets = [
-      { dx: 18, dy: 2 },
-      { dx: -18, dy: 2 },
-      { dx: 22, dy: -8 },
-      { dx: -22, dy: -8 },
-      { dx: 14, dy: 11 },
-      { dx: -14, dy: 11 },
-    ];
-    const off = offsets[idx % offsets.length];
-    return {
-      x: Math.max(12, Math.min(VW - 12, parent.x + off.dx)),
-      y: Math.max(58, Math.min(VH - 8, parent.y + off.dy)),
+    // Gespiegelter Pixel-Helfer relativ zu (x, y) in Blickrichtung f
+    const rpx = (dx, dy, w, h, col) => {
+      const rx = f === 1 ? x + dx : x - dx - w;
+      px(rx, y + dy, w, h, col);
     };
+    const rpxOut = (dx, dy, w, h, fill, out = '#140f16') => {
+      const rx = f === 1 ? x + dx : x - dx - w;
+      pxOutline(rx, y + dy, w, h, fill, out);
+    };
+
+    if (hovered) {
+      drawWarmGlow(x, y - 14, 18, 0.25, '56, 189, 248');
+    }
+
+    // Feierabend-Sofa: gemütlich zurückgelehnt / dösend
+    if (a.mode === 'exited' && a.pose === 'lounge' && !moving) {
+      const breath = Math.floor(t * 1.4 + ap.phase) % 2;
+      // Beine auf dem Sofa
+      rpxOut(-6, -9, 7, 4, ap.pants.base);
+      // Oberkörper entspannt zurückgelehnt
+      rpxOut(-2, -13 - breath, 7, 6 + breath, ap.shirt.base);
+      rpx(-1, -12, 4, 2, ap.shirt.accent);
+      // Kopf auf der Armlehne
+      rpxOut(2, -19 - breath, 7, 6, ap.skin.base);
+      rpx(2, -20 - breath, 7, 2, ap.hair.base);
+      // Geschlossene Augen
+      rpx(5, -16 - breath, 2, 1, '#1e293b');
+      // Zzz
+      const zStep = Math.floor(t * 1.8 + ap.phase) % 3;
+      px(x + f * 5, y - 24 - zStep * 2, 3, 1, '#94a3b8');
+      px(x + f * 6, y - 23 - zStep * 2, 1, 1, '#94a3b8');
+      px(x + f * 5, y - 22 - zStep * 2, 3, 1, '#94a3b8');
+      return;
+    }
+
+    drawShadow(x, y + 2, 7, 2, 0.34);
+
+    // Bürostuhl / Bistrostuhl hinter der Figur (wenn sitzend)
+    if ((a.pose === 'desk' || a.pose === 'sit') && !moving) {
+      // Stuhl-Fuß & Rollen
+      px(x - 1, y - 5, 2, 6, '#1e2430');
+      px(x - 5, y + 1, 10, 2, '#1e2430');
+      // Rückenlehne
+      rpxOut(-7, -21, 3, 13, a.pose === 'desk' ? '#334155' : '#6b4226');
+      rpxOut(-6, -9, 9, 3, a.pose === 'desk' ? '#1e293b' : '#57351e');
+    }
+
+    const walkBob = moving ? (Math.floor(t * 10 + ap.phase) % 2) : 0;
+    const typeAnim = (a.mode === 'active' && !moving) ? (Math.floor(t * 9 + ap.phase) % 2) : 0;
+    const stride = moving ? Math.round(Math.sin(t * 13 + ap.phase) * 2) : 0;
+
+    // Beine / Hose
+    if ((a.pose === 'desk' || a.pose === 'sit') && !moving) {
+      rpxOut(-3, -10, 7, 4, ap.pants.base);
+      rpxOut(2, -7, 3, 7, ap.pants.shade);
+      rpx(2, -1, 4, 2, '#111827'); // Schuh
+    } else {
+      rpx(-3 - stride, -9, 3, 9, ap.pants.shade);
+      rpx(1 + stride, -9, 3, 9, ap.pants.base);
+      rpx(-3 - stride, -1, 4, 2, '#111827');
+      rpx(1 + stride, -1, 4, 2, '#111827');
+    }
+
+    // Oberkörper / Shirt
+    const torsoY = -19 - walkBob;
+    rpxOut(-4, torsoY, 8, 10, ap.shirt.base);
+    rpx(-3, torsoY + 1, 3, 8, ap.shirt.shade);
+    rpx(1, torsoY + 1, 2, 3, ap.shirt.accent);
+
+    // Arme (tippend am Tisch / Kaffeetasse haltend / normal)
+    if (a.pose === 'desk' && !moving) {
+      // Arme nach vorne zur Tastatur
+      rpxOut(2, torsoY + 4 + typeAnim, 7, 3, ap.shirt.base);
+      rpx(8, torsoY + 5 + typeAnim, 2, 2, ap.skin.base);
+    } else if (a.mode === 'idle' && !moving) {
+      // Arm hält dampfende Kaffeetasse
+      const sip = (Math.floor(t * 1.4 + ap.phase) % 6 === 0) ? -2 : 0;
+      rpxOut(2, torsoY + 4 + sip, 5, 3, ap.shirt.base);
+      rpx(6, torsoY + 4 + sip, 2, 2, ap.skin.base);
+      // Kaffeetasse + kleiner Dampf
+      rpxOut(7, torsoY + 3 + sip, 3, 3, '#f8fafc', '#334155');
+      if (Math.floor(t * 4 + ap.phase) % 2 === 0) {
+        rpx(8, torsoY + sip, 1, 2, 'rgba(255, 255, 255, 0.65)');
+      }
+    } else {
+      rpxOut(-1, torsoY + 3, 3, 7, ap.shirt.shade);
+      rpx(0, torsoY + 9, 2, 2, ap.skin.base);
+    }
+
+    // Kopf
+    const headY = torsoY - 9;
+    rpxOut(-4, headY, 9, 9, ap.skin.base);
+    rpx(-4, headY + 6, 9, 3, ap.skin.shade);
+
+    // Haare (verschiedene Frisuren)
+    const hs = ap.hairStyle;
+    rpxOut(-5, headY - 2, 10, 4, ap.hair.base);
+    rpx(-3, headY - 2, 5, 2, ap.hair.hi);
+    if (hs % 2 === 0) {
+      // Längere Haare hinten
+      rpx(-5, headY + 1, 3, 7, ap.hair.base);
+    } else {
+      rpx(-5, headY + 1, 2, 4, ap.hair.base);
+    }
+    if (hs === 2 || hs === 5) {
+      // Tolle vorne
+      rpx(2, headY - 3, 4, 2, ap.hair.hi);
+    }
+
+    // Auge (blinzelt gelegentlich)
+    const blinking = ((t + ap.phase) % 4.3) < 0.14;
+    if (blinking) {
+      rpx(2, headY + 4, 2, 1, '#1e293b');
+    } else {
+      rpx(2, headY + 3, 2, 2, '#0f172a');
+      rpx(3, headY + 3, 1, 1, '#ffffff');
+    }
+
+    // Brille oder Bart
+    if (ap.glasses) {
+      rpx(1, headY + 3, 4, 3, 'rgba(147, 197, 253, 0.35)');
+      rpx(1, headY + 2, 4, 1, '#1e293b');
+      rpx(1, headY + 5, 4, 1, '#1e293b');
+    }
+    if (ap.beard) {
+      rpx(1, headY + 7, 4, 2, ap.hair.base);
+    }
+
+    // Kopfhörer bei manchen Entwicklern
+    if (ap.headphones && (a.mode === 'active' || a.mode === 'waiting')) {
+      px(x - 1, y + headY - 3, 3, 1, '#334155');
+      rpx(-2, headY + 2, 3, 4, '#38bdf8');
+    }
+
+    // Sprechblase über dem Kopf (Tool-Icon beim Arbeiten, Amber-? beim Warten!)
+    if (!moving && (a.mode === 'active' || a.mode === 'waiting')) {
+      drawThoughtBubble(x, y + headY - 3, inferToolIcon(a), t);
+    }
+  }
+
+  // --- 10. Subagent als kleiner Helfer direkt neben dem Haupt-Agenten am Tisch ---
+  function subAgentPosition(parent, subIdx) {
+    const side = parent.facing >= 0 ? -1 : 1;
+    const offset = 15 + subIdx * 11;
+    const sx = Math.max(12, Math.min(layout.wall1X - 10, parent.x + side * offset));
+    return { x: sx, y: parent.y + 1, facing: parent.facing };
   }
 
   function drawSubAgentSprite(parent, sub, t) {
     const pos = subAgentPosition(parent, sub.idx);
     const x = Math.round(pos.x);
     const y = Math.round(pos.y);
+    const f = pos.facing >= 0 ? 1 : -1;
     const ap = sub.appearance;
-    const pulse = Math.round(Math.sin(t * 7 + sub.idx * 1.5));
+    const bob = sub.status === 'running' ? (Math.floor(t * 6 + sub.idx) % 2) : 0;
 
-    const steps = 6;
-    for (let i = 1; i < steps; i++) {
-      const lx = Math.round(parent.x + ((x - parent.x) * i) / steps);
-      const ly = Math.round(parent.y - 6 + ((y - 4 - (parent.y - 6)) * i) / steps);
-      const activeDot = (Math.floor(t * 8) + i) % 3 === 0;
-      px(lx, ly, 1, 1, activeDot ? '#c084fc' : 'rgba(168, 85, 247, 0.45)');
+    const rpx = (dx, dy, w, h, col) => {
+      const rx = f === 1 ? x + dx : x - dx - w;
+      px(rx, y + dy, w, h, col);
+    };
+    const rpxOut = (dx, dy, w, h, fill, out = '#180f24') => {
+      const rx = f === 1 ? x + dx : x - dx - w;
+      pxOutline(rx, y + dy, w, h, fill, out);
+    };
+
+    drawShadow(x, y + 1, 5, 2, 0.3);
+    // Beine
+    rpx(-2, -7, 2, 7, '#1e293b');
+    rpx(1, -7, 2, 7, '#334155');
+    // Violettes Subagent-Shirt (sofort als Helfer erkennbar!)
+    const ty = -15 - bob;
+    rpxOut(-3, ty, 7, 8, '#7c3aed');
+    rpx(-2, ty + 1, 2, 6, '#5b21b6');
+    // Hält kleines leuchtendes Tablet/Klemmbrett zum Haupt-Agenten hin
+    rpx(3, ty + 3, 4, 2, ap.skin.base);
+    rpxOut(5, ty + 1, 4, 4, '#e9d5ff', '#4c1d95');
+    // Kopf
+    rpxOut(-3, ty - 7, 7, 7, ap.skin.base);
+    rpxOut(-4, ty - 9, 8, 3, ap.hair.base);
+    rpx(2, ty - 4, 1, 2, '#0f172a');
+    // Kleiner schwebender violetter Funke über dem Helfer, solange er arbeitet
+    if (sub.status === 'running') {
+      const spY = ty - 13 - (Math.floor(t * 5 + sub.idx) % 2);
+      px(x, y + spY, 2, 2, '#c084fc');
+      px(x - 1, y + spY + 1, 4, 1, '#e9d5ff');
     }
-
-    drawEllipseShadow(x, y + 1, 5, 2, 0.35);
-
-    const by = y - 8 + pulse;
-    pxOutline(x - 3, by + 3, 6, 4, ap.shirt.base, '#0b0e14');
-    pxOutline(x - 4, by - 3, 8, 6, '#e2e8f0', '#0b0e14');
-    px(x - 3, by - 1, 6, 2, '#0f172a');
-    px(x - 2, by - 1, 2, 1, '#38bdf8');
-    px(x + 1, by - 1, 2, 1, '#38bdf8');
-    px(x, by - 5, 1, 2, '#94a3b8');
-    px(x - 1, by - 6, 3, 2, Math.floor(t * 6 + sub.idx) % 2 === 0 ? '#c084fc' : '#9333ea');
   }
 
-  // --- Office Pet: Pink Alpaca ("Flocke") ---
+  // --- 11. Büro-Alpaka „Flocke" (wandert quer über den Holzboden!) ---
   function pickAlpacaWaypoint() {
-    if (!layout) return { x: 140, y: 160 };
-    const { aisleX, wallH, vh, splitX, topRowY, midRowY, botRowY, rxCenter, bistroY, boardY, row2Y, row3Y } = layout;
-    const lane1Y = Math.round((topRowY + midRowY) / 2) + 8;
-    const lane2Y = Math.round((midRowY + botRowY) / 2) + 8;
+    if (!layout) return { x: 160, y: 185 };
+    const { vw, alpacaY, studioX, studioW, cafeX, cafeW, loungeX, loungeW } = layout;
     const spots = [
-      { x: aisleX + 8, y: wallH + 26 },
-      { x: aisleX + 8, y: lane1Y },
-      { x: aisleX + 8, y: lane2Y },
-      { x: aisleX + 8, y: vh - 20 },
-      { x: Math.round(splitX * 0.25), y: lane1Y },
-      { x: Math.round(splitX * 0.72), y: lane1Y },
-      { x: Math.round(splitX * 0.28), y: lane2Y },
-      { x: Math.round(splitX * 0.72), y: lane2Y },
-      { x: Math.round(splitX * 0.35), y: vh - 16 },
-      { x: Math.round(splitX * 0.68), y: vh - 16 },
-      { x: rxCenter, y: bistroY + 14 },
-      { x: rxCenter - 8, y: boardY + 42 },
-      { x: rxCenter - 12, y: row2Y + 8 },
-      { x: splitX + 34, y: row3Y - 4 },
+      { x: studioX + 48, y: alpacaY },
+      { x: studioX + Math.round(studioW * 0.45), y: alpacaY + 2 },
+      { x: studioX + Math.round(studioW * 0.80), y: alpacaY },
+      { x: cafeX + Math.round(cafeW * 0.35), y: alpacaY + 2 },
+      { x: cafeX + Math.round(cafeW * 0.72), y: alpacaY },
     ];
-    return spots[Math.floor(Math.random() * spots.length)];
+    if (!hideExited && loungeW > 40) {
+      spots.push({ x: loungeX + Math.round(loungeW * 0.45), y: alpacaY + 1 });
+    }
+    const chosen = spots[Math.floor(Math.random() * spots.length)];
+    return { x: Math.max(20, Math.min(vw - 20, chosen.x)), y: chosen.y };
   }
 
   function updateAlpaca(dt) {
     if (!layout) return;
-    if (!alpaca.initialized || alpaca.x < 10 || alpaca.x > VW - 10 || alpaca.y < layout.wallH || alpaca.y > VH - 6) {
-      alpaca.x = layout.aisleX + 8;
-      alpaca.y = Math.round((layout.topRowY + layout.midRowY) / 2) + 8;
+    if (!alpaca.initialized || alpaca.x < 12 || alpaca.x > VW - 12 || Math.abs(alpaca.y - layout.alpacaY) > 14) {
+      alpaca.x = Math.round(layout.wall1X - 18);
+      alpaca.y = layout.alpacaY;
       alpaca.tx = alpaca.x;
       alpaca.ty = alpaca.y;
       alpaca.mode = 'wander';
-      alpaca.timer = 2.5;
+      alpaca.timer = 2.0;
       alpaca.initialized = true;
     }
 
     const dx = alpaca.tx - alpaca.x;
     const dy = alpaca.ty - alpaca.y;
     const dist = Math.hypot(dx, dy);
-    const speed = 26;
+    const speed = 22;
 
     if (dist > 0.5) {
       const step = Math.min(dist, speed * dt);
@@ -1878,38 +1629,38 @@
       alpaca.y = alpaca.ty;
       if (alpaca.mode === 'wander') {
         alpaca.mode = 'idle';
-        alpaca.timer = Math.max(alpaca.timer, 2.5 + Math.random() * 3.0);
+        alpaca.timer = Math.max(alpaca.timer, 2.8 + Math.random() * 3.0);
       }
     }
 
     alpaca.timer -= dt;
     if (alpaca.timer <= 0) {
       const r = Math.random();
-      if (r < 0.44) {
+      if (r < 0.50) {
         const wp = pickAlpacaWaypoint();
         alpaca.mode = 'wander';
         alpaca.tx = wp.x;
         alpaca.ty = wp.y;
-        alpaca.timer = 6 + Math.random() * 5;
-      } else if (r < 0.66) {
+        alpaca.timer = 7 + Math.random() * 5;
+      } else if (r < 0.72) {
         alpaca.mode = 'idle';
         alpaca.tx = alpaca.x;
         alpaca.ty = alpaca.y;
         if (Math.random() < 0.45) alpaca.facing *= -1;
         alpaca.timer = 3 + Math.random() * 4;
-      } else if (r < 0.83 && layout.plants?.length) {
+      } else if (r < 0.88 && layout.plants?.length) {
         const p = layout.plants[Math.floor(Math.random() * layout.plants.length)];
-        const side = p.x < layout.splitX * 0.5 ? 1 : -1;
+        const side = p.x < VW * 0.5 ? 1 : -1;
         alpaca.mode = 'graze';
         alpaca.tx = Math.max(18, Math.min(VW - 18, p.x + side * 12));
-        alpaca.ty = Math.max(layout.wallH + 14, Math.min(VH - 10, p.y + 3));
+        alpaca.ty = layout.alpacaY;
         alpaca.facing = -side;
         alpaca.timer = 6 + Math.random() * 4;
       } else {
         alpaca.mode = 'sleep';
         alpaca.tx = alpaca.x;
         alpaca.ty = alpaca.y;
-        alpaca.timer = 9 + Math.random() * 7;
+        alpaca.timer = 8 + Math.random() * 6;
       }
     }
   }
@@ -1927,150 +1678,97 @@
     const x = Math.round(alpaca.x);
     const y = Math.round(alpaca.y);
     const f = alpaca.facing >= 0 ? 1 : -1;
-    const dist = Math.hypot(alpaca.tx - alpaca.x, alpaca.ty - alpaca.y);
-    const moving = dist > 0.5;
+    const moving = Math.hypot(alpaca.tx - alpaca.x, alpaca.ty - alpaca.y) > 0.5;
     const isSleeping = alpaca.mode === 'sleep' && !moving;
     const isGrazing = alpaca.mode === 'graze' && !moving;
     const isHappy = t < alpaca.heartsUntil || alpaca.mode === 'happy';
 
-    // Mirrored pixel helpers relative to (x, y) facing f
     const apx = (dx, dy, w, h, col) => {
       const rx = f === 1 ? x + dx : x - dx - w;
       px(rx, y + dy, w, h, col);
     };
-    const apxOut = (dx, dy, w, h, fill, out = '#1f0d1d') => {
+    const apxOut = (dx, dy, w, h, fill, out = '#230d1e') => {
       const rx = f === 1 ? x + dx : x - dx - w;
       pxOutline(rx, y + dy, w, h, fill, out);
     };
 
-    drawEllipseShadow(x, y + 1, isSleeping ? 9 : 8, 3, 0.38);
+    drawShadow(x, y + 1, isSleeping ? 9 : 8, 2, 0.36);
 
     if (isSleeping) {
-      // Curled-up sleeping pink alpaca on the floor
       const breath = Math.floor(t * 1.6) % 2;
-      // Tucked legs & hooves
       apx(-6, -2, 4, 2, '#be185d');
       apx(2, -2, 4, 2, '#be185d');
-      // Fluffy pink wool body lying down
       apxOut(-8, -8 - breath, 14, 7 + breath, '#f472b6');
       apx(-7, -7 - breath, 12, 2, '#fbcfe8');
-      apx(-6, -3, 10, 2, '#db2777');
-      // Fluffy tail
       apxOut(-10, -7, 3, 3, '#f9a8d4');
-      // Neck & head resting forward on paws
       apxOut(3, -11, 5, 6, '#f472b6');
       apxOut(4, -14, 7, 5, '#f472b6');
-      apx(5, -15, 4, 2, '#fbcfe8'); // Fluffy topknot
-      // Relaxed alpaca ears
       apxOut(4, -16, 2, 3, '#db2777');
       apxOut(7, -16, 2, 3, '#f472b6');
-      // Cream-pink snout
       apx(9, -12, 2, 2, '#fce7f3');
-      apx(10, -12, 1, 1, '#be185d');
-      // Closed sleeping eye + rosy cheek
       apx(7, -12, 2, 1, '#1f0d1d');
       apx(6, -11, 2, 1, '#fb7185');
-
-      // Floating pink/lavender Zzz
       const zStep = Math.floor(t * 2) % 3;
-      const zx = x + f * 8;
-      const zy = y - 18 - zStep * 2;
-      px(zx, zy, 3, 1, '#f9a8d4');
-      px(zx + 1, zy + 1, 1, 1, '#f9a8d4');
-      px(zx, zy + 2, 3, 1, '#f9a8d4');
-      if (zStep >= 1) {
-        px(zx + 4, zy - 4, 2, 1, '#f472b6');
-        px(zx + 4, zy - 2, 2, 1, '#f472b6');
-      }
+      px(x + f * 8, y - 18 - zStep * 2, 3, 1, '#f9a8d4');
+      px(x + f * 8 + 1, y - 17 - zStep * 2, 1, 1, '#f9a8d4');
+      px(x + f * 8, y - 16 - zStep * 2, 3, 1, '#f9a8d4');
       return;
     }
 
-    // Standing / Walking / Grazing / Happy Alpaca
     const hop = isHappy ? Math.abs(Math.round(Math.sin(t * 11) * 2)) : 0;
     const bob = (moving ? (Math.floor(t * 10) % 2) : 0) + hop;
     const stride = moving ? Math.round(Math.sin(t * 13) * 1.5) : 0;
     const headDrop = isGrazing ? 3 + (Math.floor(t * 5) % 2) : 0;
 
-    // 1. Back legs (darker pink)
     apx(-5 - stride, -5 - hop, 2, 5, '#be185d');
-    apx(-5 - stride, -1 - hop, 2, 1, '#3b152a');
     apx(2 + stride, -5 - hop, 2, 5, '#be185d');
-    apx(2 + stride, -1 - hop, 2, 1, '#3b152a');
-
-    // 2. Front legs (bright pink + dark hooves)
     apx(-7 + stride, -5 - hop, 2, 6, '#ec4899');
-    apx(-7 + stride, 0 - hop, 2, 1, '#3b152a');
     apx(4 - stride, -5 - hop, 2, 6, '#ec4899');
-    apx(4 - stride, 0 - hop, 2, 1, '#3b152a');
 
-    // 3. Fluffy pom-pom tail (wags when walking or happy)
     const tailWag = (moving || isHappy) ? (Math.floor(t * 8) % 2) : 0;
     apxOut(-10, -11 - bob - tailWag, 3, 4, '#f9a8d4');
-    apx(-9, -10 - bob - tailWag, 2, 2, '#fbcfe8');
-
-    // 4. Fluffy cotton-candy pink body
     apxOut(-8, -12 - bob, 14, 8, '#f472b6');
-    apx(-7, -13 - bob, 11, 2, '#f9a8d4'); // Scalloped top wool puff
-    apx(-6, -11 - bob, 9, 2, '#fbcfe8');  // Wool highlight
-    apx(-7, -6 - bob, 12, 2, '#db2777');  // Underbelly shade
-    // Wool curl texture dots
-    apx(-4, -9 - bob, 2, 1, '#fbcfe8');
-    apx(0, -8 - bob, 2, 1, '#fbcfe8');
+    apx(-7, -13 - bob, 11, 2, '#f9a8d4');
+    apx(-6, -11 - bob, 9, 2, '#fbcfe8');
+    apx(-7, -6 - bob, 12, 2, '#db2777');
 
-    // 5. Long fluffy alpaca neck
     apxOut(2, -18 - bob + headDrop, 5, 8, '#f472b6');
-    apx(3, -17 - bob + headDrop, 2, 6, '#f9a8d4');
-
-    // 6. Perky alpaca ears
     const earTwitch = (!moving && Math.floor(t * 3) % 7 === 0) ? 1 : 0;
     apxOut(2, -24 - bob + headDrop, 2, 4, '#db2777');
     apxOut(5, -24 - bob + headDrop + earTwitch, 2, 4, '#f472b6');
-    apx(5, -23 - bob + headDrop + earTwitch, 1, 2, '#fce7f3');
 
-    // 7. Head, fluffy topknot & snout
     apxOut(1, -21 - bob + headDrop, 7, 6, '#f472b6');
-    apx(2, -22 - bob + headDrop, 5, 2, '#fbcfe8'); // Fluffy head poof
-    apxOut(7, -19 - bob + headDrop, 3, 4, '#fce7f3'); // Cream-pink muzzle
-    apx(9, -19 - bob + headDrop, 1, 1, '#be185d'); // Cute nose
+    apx(2, -22 - bob + headDrop, 5, 2, '#fbcfe8');
+    apxOut(7, -19 - bob + headDrop, 3, 4, '#fce7f3');
+    apx(9, -19 - bob + headDrop, 1, 1, '#be185d');
 
-    // 8. Eye & rosy blush cheek
     const blinking = (t % 4.1) < 0.14;
     if (isHappy || blinking) {
       apx(5, -19 - bob + headDrop, 2, 1, '#1f0d1d');
     } else {
       apx(5, -19 - bob + headDrop, 2, 2, '#0f172a');
-      apx(6, -19 - bob + headDrop, 1, 1, '#ffffff'); // Eye sparkle
+      apx(6, -19 - bob + headDrop, 1, 1, '#ffffff');
     }
-    apx(4, -17 - bob + headDrop, 2, 1, '#fb7185'); // Blush
+    apx(4, -17 - bob + headDrop, 2, 1, '#fb7185');
 
-    // Grazing leaf particles
     if (isGrazing) {
       const nibble = Math.floor(t * 6) % 2;
       apx(10, -18 - bob + headDrop + nibble, 2, 2, '#22c55e');
-      apx(11, -19 - bob + headDrop, 1, 1, '#4ade80');
     }
-
-    // Floating pixel hearts when petted
     if (t < alpaca.heartsUntil) {
-      const floatOff = Math.round(((t * 10) % 8));
+      const floatOff = Math.round((t * 10) % 8);
       drawPixelHeart(x - 4, y - 26 - floatOff, '#f43f5e');
       drawPixelHeart(x + 5, y - 23 - ((floatOff + 4) % 8), '#fb7185');
     }
   }
 
-  // --- High-DPI Screen Overlay: Zone Headers & Non-Overlapping Nameplates ---
+  // --- 12. High-DPI Overlay: Dezente Raum-Badges + kollisionsfreie Boden-Namens-Pills ---
   function vToScreen(vx, vy) {
-    return {
-      x: vx * viewTransform.scale,
-      y: vy * viewTransform.scale,
-    };
+    return { x: vx * viewTransform.scale, y: vy * viewTransform.scale };
   }
 
   function screenToV(sx, sy) {
-    return {
-      vx: sx / viewTransform.scale,
-      vy: sy / viewTransform.scale,
-    };
+    return { vx: sx / viewTransform.scale, vy: sy / viewTransform.scale };
   }
 
   function drawRoundedRect(c, x, y, w, h, r) {
@@ -2085,31 +1783,32 @@
   }
 
   function drawZoneHeadersHighDpi() {
-    const { splitX, z1Top, z2Top, z3Top } = layout;
-    // Place zone headers cleanly in the dedicated top header band of each zone
+    const { roomTop, studioX, cafeX, loungeX } = layout;
     const zones = [
-      { vxLeft: splitX + 38, vy: z1Top + 9, icon: '☕', text: 'KAFFEEKÜCHE', color: '#60a5fa' },
-      { vxLeft: splitX + 6,  vy: z2Top + 9, icon: '❓', text: 'RÜCKFRAGEN',  color: '#fbbf24' },
-      { vxLeft: splitX + 6,  vy: z3Top + 9, icon: '🛋️', text: 'FEIERABEND',  color: '#94a3b8' },
+      { vx: studioX + 10, vy: roomTop + 8, icon: '💻', text: 'DEV-STUDIO', color: '#4ade80' },
+      { vx: cafeX + 8, vy: roomTop + 8, icon: '☕', text: 'KAFFEE-BAR', color: '#93c5fd' },
     ];
+    if (!hideExited) {
+      zones.push({ vx: loungeX + 7, vy: roomTop + 8, icon: '🛋️', text: 'FEIERABEND', color: '#cbd5e1' });
+    }
 
-    const fontPx = Math.max(10, Math.min(12.5, Math.round(viewTransform.scale * 4.8)));
+    const fontPx = Math.max(9.5, Math.min(11.5, Math.round(viewTransform.scale * 4.5)));
     ctx.font = `700 ${fontPx}px system-ui, -apple-system, "Segoe UI", sans-serif`;
     ctx.textBaseline = 'middle';
     ctx.textAlign = 'left';
 
     for (const z of zones) {
-      const pLeft = vToScreen(z.vxLeft, z.vy);
+      const p = vToScreen(z.vx, z.vy);
       const label = `${z.icon} ${z.text}`;
       const tw = ctx.measureText(label).width;
-      const padX = 7;
+      const padX = 6;
       const bh = fontPx + 6;
       const bw = tw + padX * 2;
-      const bx = Math.round(pLeft.x);
-      const by = Math.round(pLeft.y - bh / 2);
+      const bx = Math.round(p.x);
+      const by = Math.round(p.y - bh / 2);
 
       drawRoundedRect(ctx, bx, by, bw, bh, 5);
-      ctx.fillStyle = 'rgba(13, 17, 26, 0.86)';
+      ctx.fillStyle = 'rgba(14, 19, 29, 0.78)';
       ctx.fill();
       ctx.lineWidth = 1;
       ctx.strokeStyle = 'rgba(255, 255, 255, 0.12)';
@@ -2124,7 +1823,7 @@
     labelBoxes = [];
     if (!showLabels) return;
 
-    const fontPx = Math.max(10.5, Math.min(13, Math.round(viewTransform.scale * 5.4)));
+    const fontPx = Math.max(10, Math.min(12.5, Math.round(viewTransform.scale * 5.0)));
     ctx.font = `600 ${fontPx}px system-ui, -apple-system, "Segoe UI", sans-serif`;
     ctx.textBaseline = 'middle';
     ctx.textAlign = 'left';
@@ -2136,20 +1835,29 @@
       exited: '#94a3b8',
     };
 
+    // Alle Namens-Pills sauber im unteren Holzboden-Band verankern (unterhalb aller Figuren — kein Gesicht wird verdeckt!)
+    const row1Y = vToScreen(0, layout.floorY + 19).y;
+    const row2Y = vToScreen(0, layout.vh - 11).y;
+    const maxChars = viewTransform.cssW < 800 ? 12 : 17;
+
     const items = [];
     for (const a of actors.values()) {
       const anchor = vToScreen(a.x, a.y + 3);
       const rawName = a.name || '';
-      const maxChars = viewTransform.scale < 1.8 ? 15 : 22;
       const shortName = rawName.length > maxChars ? rawName.slice(0, maxChars - 1) + '…' : rawName;
       const subSuffix = a.subAgents?.length ? ` +${a.subAgents.length}` : '';
 
       const nameW = ctx.measureText(shortName).width;
-      const subW = subSuffix ? ctx.measureText(subSuffix).width + 4 : 0;
-      const dotSpace = 11;
+      const subW = subSuffix ? ctx.measureText(subSuffix).width + 3 : 0;
+      const dotSpace = 10;
       const padX = 7;
       const bw = Math.ceil(dotSpace + nameW + subW + padX * 2);
       const bh = Math.ceil(fontPx + 7);
+
+      // Hintere Theken-Agenten starten in Zeile 1 des Bodenbands, vordere in Zeile 2 darunter
+      const preferY = (a.pose === 'stand' && a.mode === 'idle')
+        ? Math.round(row1Y - bh / 2)
+        : Math.round(row2Y - bh / 2);
 
       items.push({
         actor: a,
@@ -2158,7 +1866,7 @@
         anchorX: anchor.x,
         anchorY: anchor.y,
         x: anchor.x - bw / 2,
-        y: anchor.y + 3,
+        y: preferY,
         w: bw,
         h: bh,
         dotColor: statusColors[a.mode] || '#94a3b8',
@@ -2166,73 +1874,39 @@
       });
     }
 
-    items.sort((a, b) => a.anchorY - b.anchorY || a.anchorX - b.anchorX);
+    items.sort((a, b) => a.anchorX - b.anchorX || a.anchorY - b.anchorY);
 
-    const minX = 4;
-    const maxX = viewTransform.cssW - 4;
-    const minY = 4;
+    const minX = 5;
+    const maxX = viewTransform.cssW - 5;
+    const minY = vToScreen(0, layout.floorY + 14).y;
     const maxY = viewTransform.cssH - 4;
+    const pad = 4;
 
-    // 2D collision avoidance against both other labels AND nearby character bodies
-    const bodyObstacles = Array.from(actors.values()).map(a => {
-      const p = vToScreen(a.x, a.y - 11);
-      return {
-        id: a.id,
-        x: p.x - 6 * viewTransform.scale,
-        y: p.y - 11 * viewTransform.scale,
-        w: 12 * viewTransform.scale,
-        h: 20 * viewTransform.scale,
-      };
-    });
-
-    const pad = 3;
-    for (let iter = 0; iter < 14; iter++) {
+    // 2D-Kollisionsauflösung (erst horizontal auseinanderrücken, bei Platzmangel zweite Zeile nach oben)
+    for (let iter = 0; iter < 18; iter++) {
       let moved = false;
       for (let i = 0; i < items.length; i++) {
         const A = items[i];
         A.x = Math.max(minX, Math.min(maxX - A.w, A.x));
         A.y = Math.max(minY, Math.min(maxY - A.h, A.y));
-
-        // Avoid covering other characters' heads/torsos
-        for (const ob of bodyObstacles) {
-          if (ob.id === A.actor.id) continue;
-          const ox = Math.min(A.x + A.w, ob.x + ob.w) - Math.max(A.x, ob.x);
-          const oy = Math.min(A.y + A.h, ob.y + ob.h) - Math.max(A.y, ob.y);
-          if (ox > 0 && oy > 0) {
-            moved = true;
-            if (A.anchorY <= ob.y + ob.h / 2) {
-              A.x += (A.anchorX >= ob.x + ob.w / 2 ? 1 : -1) * (ox * 0.45 + 1);
-            } else {
-              A.y += oy * 0.6 + 1;
-            }
-          }
-        }
-
-        // Avoid overlapping other labels
         for (let j = i + 1; j < items.length; j++) {
           const B = items[j];
-          const overlapX = Math.min(A.x + A.w + pad, B.x + B.w + pad) - Math.max(A.x, B.x);
-          const overlapY = Math.min(A.y + A.h + pad, B.y + B.h + pad) - Math.max(A.y, B.y);
-
-          if (overlapX > 0 && overlapY > 0) {
+          const ox = Math.min(A.x + A.w + pad, B.x + B.w + pad) - Math.max(A.x, B.x);
+          const oy = Math.min(A.y + A.h + pad, B.y + B.h + pad) - Math.max(A.y, B.y);
+          if (ox > 0 && oy > 0) {
             moved = true;
-            if (overlapY <= overlapX * 1.4) {
-              const shift = overlapY / 2 + 0.5;
-              if (A.anchorY <= B.anchorY) {
-                A.y -= shift * 0.5;
-                B.y += shift * 1.5;
-              } else {
-                A.y += shift;
-                B.y -= shift;
-              }
+            if (ox < oy * 2.2) {
+              const shift = ox / 2 + 0.6;
+              A.x -= shift;
+              B.x += shift;
             } else {
-              const shift = overlapX / 2 + 0.5;
-              if (A.anchorX <= B.anchorX) {
-                A.x -= shift;
-                B.x += shift;
+              const shift = oy / 2 + 0.6;
+              if (A.anchorY <= B.anchorY) {
+                A.y -= shift * 1.4;
+                B.y += shift * 0.6;
               } else {
-                A.x += shift;
-                B.x -= shift;
+                A.y += shift * 0.6;
+                B.y -= shift * 1.4;
               }
             }
           }
@@ -2247,40 +1921,45 @@
       labelBoxes.push(it);
     }
 
-    // Draw subtle leader lines when a label was displaced
+    // Feine Verbindungslinie, wenn ein Label verschoben werden musste
     for (const it of items) {
-      const boxCenterX = it.x + it.w / 2;
-      const boxTopY = it.y;
-      const dist = Math.hypot(boxCenterX - it.anchorX, boxTopY - it.anchorY);
-      if (dist > 9) {
+      const cx = it.x + it.w / 2;
+      const top = it.y;
+      if (Math.hypot(cx - it.anchorX, top - it.anchorY) > 16) {
         ctx.beginPath();
-        ctx.moveTo(it.anchorX, it.anchorY - 1);
-        ctx.lineTo(boxCenterX, boxTopY + 2);
-        ctx.strokeStyle = it.isHovered ? '#38bdf8' : 'rgba(148, 163, 184, 0.45)';
-        ctx.lineWidth = 1.2;
+        ctx.moveTo(it.anchorX, it.anchorY);
+        ctx.lineTo(cx, top + 1);
+        ctx.strokeStyle = it.isHovered ? '#38bdf8' : 'rgba(226, 232, 240, 0.35)';
+        ctx.lineWidth = 1.1;
         ctx.stroke();
       }
     }
 
     const ordered = [...items].sort((a, b) => (a.isHovered ? 1 : 0) - (b.isHovered ? 1 : 0));
     for (const it of ordered) {
-      drawRoundedRect(ctx, it.x, it.y, it.w, it.h, 5);
-      ctx.fillStyle = it.isHovered ? 'rgba(23, 33, 54, 0.96)' : 'rgba(13, 17, 26, 0.88)';
+      drawRoundedRect(ctx, it.x, it.y, it.w, it.h, 999);
+      ctx.fillStyle = it.isHovered ? 'rgba(23, 33, 54, 0.96)' : 'rgba(14, 19, 29, 0.88)';
       ctx.fill();
 
       ctx.lineWidth = it.isHovered ? 1.5 : 1;
-      ctx.strokeStyle = it.isHovered ? '#38bdf8' : 'rgba(148, 163, 184, 0.25)';
+      ctx.strokeStyle = it.isHovered
+        ? '#38bdf8'
+        : it.actor.mode === 'waiting'
+          ? 'rgba(251, 191, 36, 0.65)'
+          : it.actor.mode === 'active'
+            ? 'rgba(74, 222, 128, 0.42)'
+            : 'rgba(148, 163, 184, 0.25)';
       ctx.stroke();
 
       const dotX = it.x + 8;
       const dotY = it.y + it.h / 2;
       ctx.beginPath();
-      ctx.arc(dotX, dotY, 3, 0, Math.PI * 2);
+      ctx.arc(dotX, dotY, 2.8, 0, Math.PI * 2);
       ctx.fillStyle = it.dotColor;
       ctx.fill();
 
-      ctx.fillStyle = it.isHovered ? '#ffffff' : '#e6edf3';
-      const textX = it.x + 15;
+      ctx.fillStyle = it.isHovered ? '#ffffff' : '#f1f5f9';
+      const textX = it.x + 14;
       const textY = it.y + it.h / 2 + 0.5;
       ctx.fillText(it.shortName, textX, textY);
 
@@ -2292,12 +1971,12 @@
     }
   }
 
-  // --- Main Animation & Render Loop ---
+  // --- Main Render Loop ---
   function ensureCanvasSize() {
     if (!canvas || !stageEl) return;
     const rect = stageEl.getBoundingClientRect();
-    const cssW = Math.max(200, Math.floor(rect.width));
-    const cssH = Math.max(200, Math.floor(rect.height));
+    const cssW = Math.max(240, Math.floor(rect.width));
+    const cssH = Math.max(160, Math.floor(rect.height));
     const dpr = window.devicePixelRatio || 1;
     const targetW = Math.round(cssW * dpr);
     const targetH = Math.round(cssH * dpr);
@@ -2307,10 +1986,11 @@
       canvas.height = targetH;
     }
 
-    // Choose uniform pixel scale so virtual room has at least 440×320 pixels and fills 100% of stage!
-    const scale = Math.max(1.2, Math.min(3.5, cssW / 440, cssH / 320));
-    const newVW = Math.max(440, Math.round(cssW / scale));
-    const newVH = Math.max(320, Math.round(cssH / scale));
+    // Feste gemütliche Querschnitt-Höhe (VH ~ 190..225), Breite füllt 100 % bei 1:1 quadratischen Pixeln!
+    const targetVH = cssH < 360 ? 186 : cssH > 580 ? 228 : 210;
+    const scale = Math.max(0.85, Math.min(3.5, cssH / targetVH));
+    const newVH = Math.max(176, Math.round(cssH / scale));
+    const newVW = Math.max(360, Math.round(cssW / scale));
 
     if (newVW !== VW || newVH !== VH || !layout) {
       VW = newVW;
@@ -2318,7 +1998,7 @@
       offCanvas.width = VW;
       offCanvas.height = VH;
       offCtx.imageSmoothingEnabled = false;
-      layout = buildLayout(VW, VH);
+      lastWorkSignature = '';
       syncActors(true);
     }
 
@@ -2332,7 +2012,14 @@
 
     ensureCanvasSize();
 
-    const speed = 64;
+    // Uhrzeit in der Statusleiste zur vollen Minute aktualisieren
+    const curMin = new Date().getMinutes();
+    if (curMin !== lastClockMinute) {
+      lastClockMinute = curMin;
+      updateStatsBar(...lastStatsArgs);
+    }
+
+    const speed = 58;
     for (const a of actors.values()) {
       const dx = a.tx - a.x;
       const dy = a.ty - a.y;
@@ -2349,36 +2036,47 @@
 
     updateAlpaca(dt);
 
-    // 1. Render pixel-art room + characters onto offscreen virtual canvas (VW × VH)
+    // 1. Querschnitt-Studio als gestochen scharfes 16-Bit-Pixel-Art auf offCanvas rendern
     offCtx.imageSmoothingEnabled = false;
     offCtx.clearRect(0, 0, VW, VH);
 
+    const env = getEnvironmentState();
     const hasWaiting = Array.from(actors.values()).some(a => a.mode === 'waiting');
-    drawBackground(animClock);
-    drawKitchenZone(animClock);
-    drawBoardZone(animClock, hasWaiting);
-    drawLoungeZone();
 
+    drawPanoramaSkyline(animClock, env);
+    drawStudioShell(env);
+    drawDevStudioDecor(animClock, hasWaiting);
+    drawCoffeeBarDecor(animClock);
+    drawLoungeDecor(animClock, env);
+
+    // Belegung je 2er-Insel ermitteln
     const deskOccupant = new Map();
     for (const a of actors.values()) {
       if (a.deskIdx >= 0) deskOccupant.set(a.deskIdx, a);
     }
 
+    // Tiefen-sortierte Drawables (hinten -> vorne)
     const drawables = [];
-    if (layout.bookcase) {
-      drawables.push({ y: layout.bookcase.y, draw: () => drawBookcase(layout.bookcase) });
-    }
-    for (const d of layout.desks) {
-      drawables.push({ y: d.y, draw: () => drawDeskBase(d, deskOccupant.get(d.idx), animClock) });
-    }
-    for (const p of layout.plants) {
-      drawables.push({ y: p.y, draw: () => drawPlant(p) });
-    }
-    if (alpaca.initialized) {
-      drawables.push({ y: alpaca.y + 2, draw: () => drawAlpacaSprite(animClock) });
-    }
+
+    // Stehende Café-Agenten an der Theke (hinter den Bistrotischen)
     for (const a of actors.values()) {
-      drawables.push({ y: a.y + 2, draw: () => drawActorSprite(a, animClock) });
+      if (a.pose === 'stand' && a.mode === 'idle') {
+        drawables.push({ y: a.y - 4, draw: () => drawActorSprite(a, animClock) });
+      }
+    }
+
+    // 2er-Arbeitsinseln
+    for (const isl of layout.islands) {
+      const leftA = deskOccupant.get(isl.idx * 2) || null;
+      const rightA = deskOccupant.get(isl.idx * 2 + 1) || null;
+      drawables.push({ y: isl.y - 1, draw: () => drawDeskIsland(isl, leftA, rightA, animClock) });
+    }
+
+    // Alle übrigen Figuren + Subagenten
+    for (const a of actors.values()) {
+      if (!(a.pose === 'stand' && a.mode === 'idle')) {
+        drawables.push({ y: a.y + 1, draw: () => drawActorSprite(a, animClock) });
+      }
       if (a.subAgents?.length) {
         for (const sub of a.subAgents) {
           const sp = subAgentPosition(a, sub.idx);
@@ -2387,10 +2085,18 @@
       }
     }
 
+    // Pflanzen & Flocke im Vordergrund
+    for (const p of layout.plants) {
+      drawables.push({ y: p.y, draw: () => drawPlant(p) });
+    }
+    if (alpaca.initialized) {
+      drawables.push({ y: alpaca.y + 3, draw: () => drawAlpacaSprite(animClock) });
+    }
+
     drawables.sort((a, b) => a.y - b.y);
     for (const item of drawables) item.draw();
 
-    // 2. Blit offscreen pixel-art room onto High-DPI screen canvas (full-bleed 1:1 square pixels)
+    // 2. Pixel-Art 1:1 scharf auf High-DPI-Canvas blitten
     const { cssW, cssH, dpr } = viewTransform;
     ctx.save();
     ctx.scale(dpr, dpr);
@@ -2399,7 +2105,7 @@
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(offCanvas, 0, 0, VW, VH, 0, 0, cssW, cssH);
 
-    // 3. Render razor-sharp High-DPI Zone Headers & Nameplates on top
+    // 3. Gestochen scharfe High-DPI Raum-Badges & Namens-Pills
     ctx.imageSmoothingEnabled = true;
     drawZoneHeadersHighDpi();
     drawActorLabelsHighDpi();
@@ -2409,7 +2115,7 @@
     rafId = requestAnimationFrame(tickAndDraw);
   }
 
-  // --- Hit Testing & Tooltip ---
+  // --- Hit Testing & Tooltips ---
   function eventToPos(ev) {
     const rect = canvas.getBoundingClientRect();
     const sx = ev.clientX - rect.left;
@@ -2430,7 +2136,7 @@
       if (a.subAgents?.length) {
         for (const sub of a.subAgents) {
           const sp = subAgentPosition(a, sub.idx);
-          if (Math.abs(pos.vx - sp.x) <= 7 && pos.vy >= sp.y - 14 && pos.vy <= sp.y + 3) {
+          if (Math.abs(pos.vx - sp.x) <= 7 && pos.vy >= sp.y - 24 && pos.vy <= sp.y + 3) {
             return { kind: 'sub', actor: sub, parent: a };
           }
         }
@@ -2439,7 +2145,7 @@
 
     let best = null;
     for (const a of actors.values()) {
-      if (Math.abs(pos.vx - a.x) <= 8 && pos.vy >= a.y - 24 && pos.vy <= a.y + 4) {
+      if (Math.abs(pos.vx - a.x) <= 9 && pos.vy >= a.y - 30 && pos.vy <= a.y + 4) {
         if (!best || a.y > best.y) best = a;
       }
     }
@@ -2449,50 +2155,42 @@
       return { kind: 'alpaca' };
     }
 
+    if (layout?.serverRack) {
+      const sr = layout.serverRack;
+      if (pos.vx >= sr.x && pos.vx <= sr.x + sr.w && pos.vy >= sr.y - sr.h && pos.vy <= sr.y) {
+        return { kind: 'server' };
+      }
+    }
+
     if (layout?.bookcase) {
-      const b = layout.bookcase;
-      if (Math.abs(pos.vx - b.x) <= b.w / 2 && pos.vy >= b.y - b.h - 4 && pos.vy <= b.y + 2) {
+      const bk = layout.bookcase;
+      if (pos.vx >= bk.x && pos.vx <= bk.x + bk.w && pos.vy >= bk.y - bk.h && pos.vy <= bk.y) {
         return { kind: 'bookcase' };
       }
     }
 
-    if (layout?.clock && Math.hypot(pos.vx - layout.clock.cx, pos.vy - layout.clock.cy) <= 7) {
-      return { kind: 'env', target: 'clock' };
-    }
-    if (Array.isArray(layout?.windows)) {
-      for (const w of layout.windows) {
-        if (pos.vx >= w.x && pos.vx <= w.x + w.w && pos.vy >= w.y && pos.vy <= w.y + w.h) {
-          return { kind: 'env', target: 'window', idx: w.idx };
-        }
-      }
+    if (layout && pos.vy >= layout.skyTop && pos.vy <= layout.skyTop + layout.skyH) {
+      return { kind: 'env', nearBurg: Math.abs(pos.vx - layout.vw * 0.17) < 42 };
     }
     return null;
   }
 
   function statusLabel(mode) {
     switch (mode) {
-      case 'active':  return '💻 Arbeitet konzentriert am Schreibtisch';
-      case 'waiting': return '❓ Wartet am Rückfragen-Board auf Eingabe';
-      case 'idle':    return '☕ Kaffeepause in der Küche';
+      case 'active':  return '💻 Arbeitet konzentriert im Dev-Studio';
+      case 'waiting': return '❓ Wartet am Arbeitsplatz auf Rückmeldung';
+      case 'idle':    return '☕ Kaffeepause an der Kaffee-Bar';
       case 'exited':  return '🛋️ Feierabend auf dem Lounge-Sofa';
       default:        return mode;
     }
   }
 
   function alpacaStatusLabel() {
-    if (animClock < alpaca.heartsUntil || alpaca.mode === 'happy') {
-      return '💖 Freut sich riesig über Streicheleinheiten!';
-    }
+    if (animClock < alpaca.heartsUntil || alpaca.mode === 'happy') return '💖 Freut sich riesig über Streicheleinheiten!';
     const moving = Math.hypot(alpaca.tx - alpaca.x, alpaca.ty - alpaca.y) > 0.5;
-    if (alpaca.mode === 'sleep' && !moving) {
-      return '😴 Macht ein gemütliches Nickerchen';
-    }
-    if (alpaca.mode === 'graze' && !moving) {
-      return '🌿 Knabbert heimlich an einer Büropflanze';
-    }
-    if (moving) {
-      return '🌸 Tippelt gut gelaunt durchs Büro';
-    }
+    if (alpaca.mode === 'sleep' && !moving) return '😴 Macht ein gemütliches Nickerchen';
+    if (alpaca.mode === 'graze' && !moving) return '🌿 Knabbert heimlich an einer Büropflanze';
+    if (moving) return '🌸 Tippelt gut gelaunt durchs Studio';
     return '🦙 Schaut entspannt dem Team bei der Arbeit zu';
   }
 
@@ -2508,9 +2206,14 @@
         <div class="tt-status s-active" style="color:#f472b6">${alpacaStatusLabel()}</div>
         <div class="tt-hint">Klicken zum Streicheln 🌸</div>
       `;
+    } else if (hit.kind === 'server') {
+      tooltipEl.innerHTML = `
+        <div class="tt-name">🖥️ Aioc-Daemon Rack</div>
+        <div class="tt-status s-active">Alle PTYs &amp; Hooks laufen rund</div>
+      `;
     } else if (hit.kind === 'bookcase') {
       tooltipEl.innerHTML = `
-        <div class="tt-name">📚 Büro-Bibliothek</div>
+        <div class="tt-name">📚 Studio-Bibliothek</div>
         <div class="tt-status s-idle">Clean Code, Pixel-Art &amp; Alpakahaltung für Fortgeschrittene</div>
       `;
     } else if (hit.kind === 'env') {
@@ -2520,7 +2223,7 @@
       tooltipEl.innerHTML = `
         <div class="tt-name">${env.icon} Bielefeld · ${env.timeStr} Uhr</div>
         <div class="tt-status s-idle">${tempPart}${escapeHtml(env.text)} (${env.cloudCover}% Bewölkung${windPart})</div>
-        <div class="tt-sub">🌅 ${env.sunriseStr} Uhr · 🌇 ${env.sunsetStr} Uhr${hit.idx === 1 ? ' · 🏰 Blick zur Sparrenburg' : ''}</div>
+        <div class="tt-sub">🌅 ${env.sunriseStr} Uhr · 🌇 ${env.sunsetStr} Uhr${hit.nearBurg ? ' · 🏰 Blick zur Sparrenburg' : ''}</div>
       `;
     } else if (hit.kind === 'sub') {
       const sub = hit.actor;
@@ -2538,12 +2241,16 @@
       const nSub = subs.length;
       const nRun = subs.filter(x => x.status === 'running').length;
       const subNames = subs.slice(0, 3).map(s => escapeHtml(s.slug)).join(', ');
+      const detailLine = a.detail && a.mode !== 'exited'
+        ? `<div class="tt-sub" style="color:#cbd5e1">${escapeHtml(a.detail.slice(0, 90))}</div>`
+        : '';
       const subLine = nSub > 0
         ? `<div class="tt-sub">🤖 ${nRun}/${nSub} Sub-Agent${nSub === 1 ? '' : 'en'}: ${subNames}${nSub > 3 ? '…' : ''}</div>`
         : (a.subTotalSeen > 0 ? `<div class="tt-sub">🤖 ${a.subTotalSeen} Sub-Agent${a.subTotalSeen === 1 ? '' : 'en'} genutzt</div>` : '');
       tooltipEl.innerHTML = `
         <div class="tt-name">${escapeHtml(a.name)}</div>
         <div class="tt-status s-${a.mode}">${statusLabel(a.mode)}</div>
+        ${detailLine}
         ${subLine}
         <div class="tt-hint">Klicken, um Session zu öffnen</div>
       `;
@@ -2570,8 +2277,8 @@
           <span class="title">🏢 Pixel-Büro</span>
           <div class="buero-stats"></div>
           <span class="spacer"></span>
-          <button class="buero-btn b-labels ${showLabels ? 'active' : ''}" title="Namensschilder unter den Figuren ein-/ausblenden">Namen</button>
-          <button class="buero-btn b-exited ${hideExited ? 'active' : ''}" title="Beendete Sessions auf dem Sofa ausblenden">Ohne Feierabend</button>
+          <button class="buero-btn b-labels ${showLabels ? 'active' : ''}" title="Namensschilder ein-/ausblenden">Namen</button>
+          <button class="buero-btn b-exited ${hideExited ? 'active' : ''}" title="Feierabend-Ecke ausblenden">Ohne Feierabend</button>
         </div>
         <div class="buero-stage">
           <canvas class="buero-canvas"></canvas>
@@ -2610,14 +2317,15 @@
       hideExited = !hideExited;
       btnExited.classList.toggle('active', hideExited);
       try { localStorage.setItem('aioc-buero-hide-exited', hideExited ? '1' : '0'); } catch {}
-      syncActors();
+      lastWorkSignature = '';
+      syncActors(true);
     });
 
     canvas.addEventListener('mousemove', ev => {
       const pos = eventToPos(ev);
       const hit = hitTest(pos);
       hoveredItem = hit;
-      canvas.style.cursor = hit && hit.kind !== 'env' && hit.kind !== 'bookcase' ? 'pointer' : 'default';
+      canvas.style.cursor = hit && !['env', 'bookcase', 'server'].includes(hit.kind) ? 'pointer' : 'default';
       updateTooltip(hit, pos);
     });
 
@@ -2629,7 +2337,7 @@
     canvas.addEventListener('click', ev => {
       const pos = eventToPos(ev);
       const hit = hitTest(pos);
-      if (!hit || hit.kind === 'env' || hit.kind === 'bookcase') return;
+      if (!hit || ['env', 'bookcase', 'server'].includes(hit.kind)) return;
       if (hit.kind === 'alpaca') {
         alpaca.heartsUntil = animClock + 4.0;
         alpaca.mode = 'happy';
@@ -2671,10 +2379,10 @@
         badge: parts.join(' · ') || `${list.length}`,
         hot: waiting > 0,
         subline: waiting
-          ? `${waiting} am Rückfragen-Board`
+          ? `${waiting} wartet im Studio`
           : active
-            ? `${active} am Tisch${subActive ? ` (+${subActive} Sub)` : ''}`
-            : 'Alle in der Kaffeeküche',
+            ? `${active} im Dev-Studio${subActive ? ` (+${subActive} Sub)` : ''}`
+            : 'Alle an der Kaffee-Bar',
       };
     },
     mount(el, a) {

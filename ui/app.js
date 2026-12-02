@@ -20,12 +20,6 @@
     brightCyan: '#61D6D6', brightWhite: '#F2F2F2',
   };
   const ICON = { running: '◐', starting: '◌', waiting: '?', done: '✓', idle: '○', exited: '■' };
-  const FILTERS = {
-    all: () => true,
-    waiting: s => s.status === 'waiting',
-    running: s => s.status === 'running' || s.status === 'starting',
-    done: s => s.status === 'done',
-  };
   const STATUS_ORDER = { waiting: 0, running: 1, starting: 1, done: 2, idle: 3, exited: 4 };
   // Bild in der Zwischenablage: der Agent liest sie selbst, sobald er "seine" Taste bekommt
   // (verifiziert 31.08.2026: Claude Code = Alt+V, Codex = rohes Ctrl+V).
@@ -104,7 +98,7 @@
       layoutDirty = true;
     } catch {}
   }
-  let filter = 'all', pendingSelectNew = false, focusedOnce = false;
+  let sideQuery = '', pendingSelectNew = false, focusedOnce = false;
   const terms = new Map(); // id -> {term, fit, search, wrap, attached}
 
   // ---------- Layout: Baum aus Splits ----------
@@ -172,7 +166,7 @@
 
   let sortMode = 'ordner', collapsed = new Set();
   try { sortMode = localStorage.getItem('aioc-sort') || 'ordner'; } catch {}
-  if (!['ordner', 'status', 'typ'].includes(sortMode)) sortMode = 'ordner';
+  if (!['ordner', 'status', 'typ', 'name'].includes(sortMode)) sortMode = 'ordner';
   try { collapsed = new Set(JSON.parse(localStorage.getItem('aioc-collapsed') || '[]')); } catch {}
   const persistLocal = () => {
     try {
@@ -913,7 +907,7 @@
   }
 
   const AGENT_ORDER = { claude: 0, codex: 1, agy: 2, pi: 3, pwsh: 4 };
-  const SORT_LABEL = { ordner: 'Ordner', status: 'Status', typ: 'Typ' };
+  const SORT_LABEL = { ordner: 'Ordner', status: 'Status', typ: 'Typ', name: 'Name' };
 
   // Wo arbeitet die Session tatsächlich? Claude und Codex melden ihren Arbeitsordner mit jedem Hook
   // (workCwd) - er weicht vom Startordner ab, sobald ein Worker in einen anderen Worktree wechselt.
@@ -939,12 +933,22 @@
     if (hits.length) hits.forEach(c => collapsed.delete(c)); else collapsed.add(key);
   }
 
+  function matchesQuery(s, q) {
+    if (!q) return true;
+    const wtree = workTree(s);
+    const hay = [s.name, s.agent, wtree.dir, wtree.git?.branch, s.detail, s.konto?.label].filter(Boolean).join(' ').toLowerCase();
+    return q.split(/\s+/).every(tok => hay.includes(tok));
+  }
+
   function sortedSessions() {
     // Sessions eines Plugins stehen oben bei ihrem Plugin, nicht in den Ordnergruppen
-    const list = sessions.filter(s => !s.owner).filter(FILTERS[filter] || FILTERS.all);
+    const q = sideQuery.trim().toLowerCase();
+    const list = sessions.filter(s => !s.owner).filter(s => matchesQuery(s, q));
     const byPlace = (a, b) => workTree(a).key.localeCompare(workTree(b).key) || (a.order ?? a.createdAt) - (b.order ?? b.createdAt);
-    if (sortMode === 'status') return [...list].sort((a, b) => (STATUS_ORDER[a.status] ?? 9) - (STATUS_ORDER[b.status] ?? 9) || byPlace(a, b));
-    if (sortMode === 'typ') return [...list].sort((a, b) => (AGENT_ORDER[a.agent] ?? 9) - (AGENT_ORDER[b.agent] ?? 9) || byPlace(a, b));
+    const byName = (a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'de', { sensitivity: 'base', numeric: true }) || byPlace(a, b);
+    if (sortMode === 'name') return [...list].sort(byName);
+    if (sortMode === 'status') return [...list].sort((a, b) => (STATUS_ORDER[a.status] ?? 9) - (STATUS_ORDER[b.status] ?? 9) || byName(a, b));
+    if (sortMode === 'typ') return [...list].sort((a, b) => (AGENT_ORDER[a.agent] ?? 9) - (AGENT_ORDER[b.agent] ?? 9) || byName(a, b));
     return [...list].sort(byPlace); // Ordneransicht: gruppiert nach dem Ort, an dem die Session wirklich arbeitet
   }
 
@@ -1038,7 +1042,6 @@
       `<span><b>${c.waiting}</b> wartet</span><span><b>${c.running}</b> läuft</span><span><b>${c.done}</b> fertig</span>`;
     document.title = c.waiting ? `(${c.waiting}!) Aioc` : 'Aioc';
 
-    document.querySelectorAll('.chip[data-f]').forEach(ch => ch.setAttribute('aria-pressed', ch.dataset.f === filter ? 'true' : 'false'));
     $('sortbtn').textContent = '⇅ ' + (SORT_LABEL[sortMode] || 'Ordner');
     $('restoreall-wrap').hidden = sessions.filter(s => !s.running).length < 2;
     renderKontoWarn();
@@ -1046,11 +1049,15 @@
     // Sidebar-Liste
     const list = $('list');
     list.innerHTML = '';
-    renderPluginSidebar(list);
+    const searching = !!sideQuery.trim();
+    if (!searching) renderPluginSidebar(list);
     const vis = sortedSessions();
     const byGroup = sortMode === 'ordner';
     let grp = null;
     let shortcut = 0;
+    if (!vis.length && searching) {
+      list.appendChild(mk('div', 'list-empty', `Keine Session für „${sideQuery.trim()}“`));
+    }
     vis.forEach(s => {
       const wtree = workTree(s);
       if (byGroup && wtree.key !== grp) {
@@ -1060,22 +1067,21 @@
         const g = document.createElement('button');
         g.className = 'grp';
         g.title = wtree.dir;
-        const isCol = isCollapsed(key);
+        const isCol = !searching && isCollapsed(key);
         const badge = isCol ? inGrp.map(x => (x.status === 'waiting' ? '?' : x.unread ? '●' : '')).join('') : '';
         g.innerHTML = `<span class="arr">${isCol ? '▸' : '▾'}</span><span class="path"></span>`;
-        g.querySelector('.path').textContent = wtree.dir;
+        g.querySelector('.path').textContent = folderName(wtree.dir);
         const br = document.createElement('span');
         br.className = 'br';
         if (fillGit(br, wtree.git)) g.appendChild(br);
-        if (badge) {
-          const b = document.createElement('span');
-          b.className = 'badge'; b.textContent = badge;
-          g.appendChild(b);
-        }
+        const meta = mk('span', 'grp-meta');
+        if (badge) meta.appendChild(mk('span', 'badge', badge));
+        meta.appendChild(mk('span', 'grp-cnt', String(inGrp.length)));
+        g.appendChild(meta);
         g.addEventListener('click', () => { toggleCollapsed(key); persistLocal(); renderAll(); });
         list.appendChild(g);
       }
-      if (byGroup && isCollapsed(grp)) return;
+      if (byGroup && !searching && isCollapsed(grp)) return;
       shortcut++;
       const b = document.createElement('button');
       b.className = `sess ${s.status}${s.unread ? ' unread' : ''}`;
@@ -1084,13 +1090,19 @@
       b.dataset.n = shortcut;
       b.dataset.id = s.id;
       // Symbol ganz rechts, der Zieh-Griff links davon (er erscheint nur beim Überfahren)
-      b.innerHTML = `<span class="ic"></span><span class="nm"></span><span class="grip" title="Ziehen: Reihenfolge im Ordner ändern">⠿</span><span class="ag"></span><span class="loc"></span><span class="st"></span>`;
+      b.innerHTML = `<span class="ic"></span><span class="nm"><span class="nm-txt"></span></span><span class="grip" title="Ziehen: Reihenfolge im Ordner ändern">⠿</span><span class="ag"></span><span class="loc"></span><span class="st"></span>`;
       b.querySelector('.ic').textContent = ICON[s.status] || '·';
-      b.querySelector('.nm').textContent = s.name;
-      b.querySelector('.nm').title = s.title ? `Titel im Agenten: ${s.title}` : s.name;
-      if (s.konto) b.querySelector('.nm').append(kontoChip(s.konto));
-      const subChip = subagentChip(s.id);
-      if (subChip) b.querySelector('.nm').append(subChip);
+      const nm = b.querySelector('.nm');
+      nm.querySelector('.nm-txt').textContent = s.name;
+      nm.title = s.title ? `Titel im Agenten: ${s.title}` : s.name;
+      if (s.status === 'waiting') nm.append(mk('span', 'st-pill wait', 'Wartet'));
+      if (s.konto) nm.append(kontoChip(s.konto));
+      const activeSubs = sessionSubagents(s.id).filter(x => x.status === 'running');
+      const isActiveCard = s.status === 'running' || s.status === 'starting' || s.status === 'waiting';
+      if (activeSubs.length && !isActiveCard) {
+        const subChip = subagentChip(s.id);
+        if (subChip) nm.append(subChip);
+      }
       setAgentIcon(b.querySelector('.ag'), s.agent);
       const st = b.querySelector('.st');
       const fullDetail = sessionDetailText(s);
@@ -1110,6 +1122,16 @@
         if (fillGit(br, wtree.git)) loc.append(' ', br);
         loc.title = wtree.dir;
       }
+      if (activeSubs.length && isActiveCard) {
+        const bar = mk('div', 'sub-bar');
+        const first = activeSubs[0];
+        const subSummary = activeSubs.length === 1
+          ? `+1 Sub · ${first.name}${first.detail && first.detail !== 'arbeitet im Cubicle' ? ' · ' + first.detail : ''}`
+          : `+${activeSubs.length} Sub · ${activeSubs.map(x => x.name).join(', ')}`;
+        bar.title = 'Aktive Subagenten:\n' + activeSubs.map(x => `• ${x.name} (${x.detail || x.role})`).join('\n');
+        bar.append(mk('span', 'sub-dot'), mk('span', 'sub-txt', subSummary));
+        b.appendChild(bar);
+      }
       b.addEventListener('click', () => { if (Date.now() >= suppressClick) assignToPane(focused, s.id); });
       b.addEventListener('dblclick', () => { assignToPane(focused, s.id); renamePrompt(s.id); });
       if (byGroup) {
@@ -1119,15 +1141,30 @@
       list.appendChild(b);
     });
 
-    // Ereignisliste
-    $('events').innerHTML = '<div class="h">Zuletzt</div>' + feed.map(f => {
+    // Live-Ticker unten im Leitwarte-Stil
+    const evHost = $('events');
+    evHost.innerHTML = '<div class="h">Live-Ticker</div>';
+    for (const f of feed) {
       const d = new Date(f.t);
       const hh = String(d.getHours()).padStart(2, '0'), mm = String(d.getMinutes()).padStart(2, '0');
-      const el = document.createElement('div');
-      el.innerHTML = `<span class="t">${hh}:${mm}</span>`;
-      el.append(f.text);
-      return el.outerHTML;
-    }).join('');
+      const txt = String(f.text || '');
+      const low = txt.toLowerCase();
+      const dotCls = /fehler|abgelaufen|abgemeldet|fehlgeschlagen|nicht geladen|nicht abgeschlossen/.test(low) ? 'ev-err'
+        : /wartet|rückfrage|freigabe|erlaubnis|permission/.test(low) ? 'ev-wait'
+        : /subagent|\+\d+\s*sub/.test(low) ? 'ev-sub'
+        : /fertig|gestartet|wiederhergestellt|erneuert|ein\b|ok\b/.test(low) ? 'ev-ok'
+        : 'ev-info';
+      const row = mk('div', 'ev-row');
+      row.title = `${hh}:${mm} ${txt}`;
+      row.append(mk('span', 'ev-dot ' + dotCls), mk('span', 't', `${hh}:${mm}`));
+      const sep = txt.indexOf(' · ');
+      if (sep > 0) {
+        row.append(mk('span', 'ev-who', txt.slice(0, sep)), mk('span', 'ev-msg', '· ' + txt.slice(sep + 3)));
+      } else {
+        row.append(mk('span', 'ev-msg', txt));
+      }
+      evHost.appendChild(row);
+    }
 
     renderPanes();
     renderLan();
@@ -1448,6 +1485,16 @@
   function pluginApi(id) {
     return {
       id,
+      baseUrl: `/plugins/${id}`,
+      pluginUrl: (subPath = '/') => {
+        const rel = subPath.startsWith('/') ? subPath : '/' + subPath;
+        if (!token) return `/plugins/${id}${rel}`;
+        const hashIdx = rel.indexOf('#');
+        const beforeHash = hashIdx >= 0 ? rel.slice(0, hashIdx) : rel;
+        const hash = hashIdx >= 0 ? rel.slice(hashIdx) : '';
+        const sep = beforeHash.includes('?') ? '&' : '?';
+        return `/plugins/${id}${beforeHash}${sep}token=${encodeURIComponent(token)}${hash}`;
+      },
       send: msg => send({ t: 'plugin', id, msg: { ...msg, cols: lastSize.cols, rows: lastSize.rows } }),
       sessions: () => sessions,
       ownSessions: () => sessions.filter(s => s.owner === id),
@@ -1488,7 +1535,8 @@
       const owned = sessions.filter(x => x.owner === p.id);
       const colKey = PLUGIN_PREFIX + p.id;
       const isCol = isCollapsed(colKey);
-      const b = mk('button', 'sess plug-tab');
+      const hasWaitingOwned = isCol && owned.some(x => x.status === 'waiting');
+      const b = mk('button', 'sess plug-tab' + (hasWaitingOwned ? ' has-waiting' : ''));
       b.setAttribute('aria-current', panes.some(x => x.id === PLUGIN_PREFIX + p.id) ? 'true' : 'false');
       b.append(mk('span', 'ic', p.icon), mk('span', 'nm', tab.title || p.name), mk('span', 'plug-badge' + (tab.hot ? ' hot' : ''), tab.badge || ''));
       if (owned.length) {
@@ -1517,7 +1565,9 @@
         r.dataset.id = s.id;
         r.setAttribute('aria-current', panes.some(x => x.id === s.id) ? 'true' : 'false');
         r.title = `Gehört zum Plugin „${p.name}" – Umbenennen, Beenden und Entfernen nur dort`;
-        const nm = mk('span', 'nm', s.name);
+        const nm = mk('span', 'nm');
+        nm.append(mk('span', 'nm-txt', s.name));
+        if (s.status === 'waiting') nm.append(mk('span', 'st-pill wait', 'Wartet'));
         if (s.konto) nm.append(kontoChip(s.konto));
         r.append(mk('span', 'ic', ICON[s.status] || '·'), nm, mk('span', 'own', 'System'), mk('span', 'ag'), mk('span', 'st', s.detail || ''));
         setAgentIcon(r.querySelector('.ag'), s.agent);
@@ -1654,6 +1704,8 @@
   }
   function sessionDetailText(s) {
     const base = s.detail || '';
+    const isActiveCard = s.status === 'running' || s.status === 'starting' || s.status === 'waiting';
+    if (isActiveCard) return base;
     const activeSubs = sessionSubagents(s.id).filter(x => x.status === 'running');
     if (activeSubs.length && (!base || base === 'arbeitet')) {
       return `👥 ${activeSubs.map(x => `${x.name}${x.detail && x.detail !== 'arbeitet im Cubicle' ? ' (' + x.detail + ')' : ''}`).join(' · ')}`;
@@ -1724,13 +1776,32 @@
   $('newbtn').addEventListener('click', openNew);
   $('restoreall').addEventListener('click', () => send({ t: 'restoreAll', cols: lastSize.cols, rows: lastSize.rows }));
 
-  // ---------- Filter + Sortierung ----------
-  document.querySelectorAll('.chip[data-f]').forEach(ch =>
-    ch.addEventListener('click', () => { filter = ch.dataset.f; renderAll(); }));
+  // ---------- Sortierung + Sidebar-Suche ----------
   $('sortbtn').addEventListener('click', () => {
-    sortMode = { ordner: 'status', status: 'typ', typ: 'ordner' }[sortMode] || 'ordner';
+    sortMode = { ordner: 'status', status: 'typ', typ: 'name', name: 'ordner' }[sortMode] || 'ordner';
     persistLocal(); renderAll();
   });
+  const sideFilterEl = $('sidefilter');
+  const sideClearEl = $('sidefilter-clear');
+  function setSideQuery(q) {
+    sideQuery = q;
+    if (sideFilterEl && sideFilterEl.value !== q) sideFilterEl.value = q;
+    if (sideClearEl) sideClearEl.hidden = !q;
+    renderAll();
+  }
+  sideFilterEl?.addEventListener('input', () => setSideQuery(sideFilterEl.value));
+  sideFilterEl?.addEventListener('keydown', e => {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      if (sideQuery) setSideQuery('');
+      sideFilterEl.blur();
+      focusActiveTerm();
+    } else if (e.key === 'Enter') {
+      const first = document.querySelector('#list .sess[data-id]');
+      if (first) { e.preventDefault(); first.click(); sideFilterEl.blur(); }
+    }
+  });
+  sideClearEl?.addEventListener('click', () => { setSideQuery(''); sideFilterEl?.focus(); });
 
   // ---------- Suche ----------
   function toggleSearch(show) {
@@ -1752,10 +1823,11 @@
   // den Fokus ans aktive Terminal zurueck - ausser in offene Eingabefelder und modale Dialoge.
   document.addEventListener('click', () => {
     if (MOBILE.matches || document.querySelector('dialog[open]')) return;
+    const id = activeId();
+    if (id && pluginOf(id)) return;
     const ae = document.activeElement;
     if (inInputField()) return;
     if (ae && ae.tagName !== 'BODY' && !ae.classList.contains('xterm-helper-textarea')) ae.blur?.();
-    const id = activeId();
     if (id) terms.get(id)?.term.focus();
   });
   window.addEventListener('focus', focusActiveTerm);

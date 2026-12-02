@@ -51,13 +51,16 @@
 </div>
 <div class="frame">
   <aside class="side">
-    <div class="tools">
-      <button class="chip" data-f="all" aria-pressed="true">Alle</button>
-      <button class="chip" data-f="waiting">Wartet</button>
-      <button class="chip" data-f="running">Läuft</button>
-      <button class="chip" data-f="done">Fertig</button>
-      <button class="chip sortbtn" id="sortbtn" title="Sortierung umschalten">⇅ Ordner</button>
-      <button class="newbtn" id="newbtn" title="Ctrl+Shift+N">+ Neu</button>
+    <div class="side-top">
+      <div class="side-search-row">
+        <div class="side-search">
+          <span class="side-search-ic" aria-hidden="true">⌕</span>
+          <input id="sidefilter" type="search" placeholder="Suchen…" autocomplete="off" spellcheck="false" aria-label="Sessions filtern">
+          <button type="button" class="side-search-clear" id="sidefilter-clear" title="Filter leeren (Esc)" hidden>×</button>
+        </div>
+        <button class="sortbtn" id="sortbtn" title="Sortierung umschalten (Ordner / Status / Typ / Name)">⇅ Ordner</button>
+        <button class="newbtn" id="newbtn" title="Ctrl+Shift+N">+ Neu</button>
+      </div>
     </div>
     <div id="restoreall-wrap" hidden><button class="restoreall" id="restoreall">Alle wiederherstellen</button></div>
     <div id="kontowarn" hidden></div>
